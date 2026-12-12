@@ -2058,6 +2058,34 @@ body.ingame.big-table #hand { --hw: calc(clamp(52px, min(10.2dvh, 14.4vw), 78px)
   filter: brightness(1.04);
 }
 .trick .card::before, body.ingame .trick .card::before { border: 1px solid rgba(203,213,225,.55); }
+
+/* ===== v18: phone performance mode (html.lite is set on touch / small screens) ===== */
+html.lite body::before { filter: none !important; animation: none !important; inset: 0; }
+html.lite *, html.lite *::before, html.lite *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.lite header, html.lite .dia, html.lite #info, html.lite .dock, html.lite #panel, html.lite .helpbox, html.lite .lobby, html.lite .tbar {
+  background: linear-gradient(145deg, rgba(30,41,59,.94), rgba(15,23,42,.97));
+  box-shadow: 0 4px 12px rgba(0,0,0,.35);
+}
+html.lite .arena::before, html.lite .arena::after { filter: none !important; }
+html.lite .arena::after { display: none; }
+html.lite .arena { perspective: none; }
+html.lite .dlr svg, html.lite .tbadge, html.lite .ldr-orb .ring, html.lite .aring { filter: none !important; }
+html.lite .av.on, html.lite .tbadge.warn, html.lite .tbadge.ring.warn, html.lite .av.low .aring { animation: none !important; }
+html.lite .card, html.lite #hand .card, html.lite .trick .card, html.lite body.ingame .trick .card {
+  box-shadow: 0 1px 0 #e2e8f0, 0 3px 6px rgba(0,0,0,.35);
+}
+html.lite #hand .card.ok::after { box-shadow: 0 0 0 1.5px rgba(245,192,74,.9); }
+html.lite .frame { box-shadow: 0 4px 0 #05070a, 0 8px 14px rgba(0,0,0,.5); }
+html.lite .board2 { box-shadow: inset 0 0 0 2.5px var(--gold-mid), inset 0 0 0 5.5px rgba(0,0,0,.5); }
+html.lite .cn { box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+html.lite .seat, html.lite .av { text-shadow: none; }
+html.lite body.trump-red-alert::after { box-shadow: none; animation: none; opacity: .85; }
+html.lite .tpanel.alert { animation: none; }
+html.lite #panel { animation: none; }
+html.lite #hand .card { transition: transform .12s ease-out; will-change: transform; }
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -2303,6 +2331,7 @@ body.ingame.big-table #hand { --hw: calc(clamp(52px, min(10.2dvh, 14.4vw), 78px)
 const SU=["♠","♥","♣","♦"],RL={11:"J",12:"Q",13:"K",14:"A"};
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const RM=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LITE=(()=>{try{return matchMedia("(hover: none), (pointer: coarse), (max-width: 820px)").matches}catch(e){return false}})();if(LITE)document.documentElement.classList.add("lite");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const safe=s=>String(s==null?"":s).replace(/<(?!\/?b>|\/?span>|span class="r">)/g,"&lt;");
 const mk=(s,r)=>({s,r,k:s*15+r}),dec=k=>mk(Math.floor(k/15),k%15);
@@ -2822,7 +2851,8 @@ function reveal(){
   ],{duration:460,delay:i*45,fill:"backwards",easing:"cubic-bezier(.2,.9,.3,1.05)"}))
 }
 
-async function dealShow(n,shuf){
+async function dealShow(n,shuf,dlr){
+  if(dlr==null)dlr=dealer;
   if(RM())return;
   const d=$("dlr"),dk=$("deck"),sv=$("dsvg");d.hidden=false;
   d.animate([{opacity:0,transform:"translateY(10px)"},{opacity:1,transform:"none"}],{duration:250});await sleep(250);
@@ -2831,13 +2861,13 @@ async function dealShow(n,shuf){
   sv.animate([{transform:"translateY(0)"},{transform:"translateY(-4px)"},{transform:"translateY(0)"}],{duration:380,iterations:3});await sleep(1150)}
   const f=dk.getBoundingClientRect();
   for(let c=0;c<n;c++)for(let k=1;k<=4;k++){
-    const v=V((dealer+4-k)%4),tgtEl=$(v==0?"hand":"seat"+v),t=tgtEl.getBoundingClientRect();
+    const v=V((dlr+4-k)%4),tgtEl=$(v==0?"hand":"seat"+v),t=tgtEl.getBoundingClientRect();
     const dx=t.left+t.width/2-f.left-f.width/2, dy=t.top+t.height/2-f.top-f.height/2;
     const rot=Math.floor(Math.random()*50-25);
     const fly=(op,delay,blur)=>{
       const el=document.createElement("div");el.className="back fly";
       el.style.left=f.left+f.width/2-18+"px";el.style.top=f.top+f.height/2-25+"px";
-      if(blur){el.style.filter="blur(2px)";el.style.zIndex="49"}
+      if(blur){if(!LITE)el.style.filter="blur(2px)";el.style.zIndex="49"}
       document.body.appendChild(el);
       const a=el.animate([
         {transform:"translate(0,0) rotate(0deg) scale(.9)",opacity:op,offset:0},
@@ -2853,6 +2883,21 @@ async function dealShow(n,shuf){
   await sleep(450);
   const out=d.animate([{opacity:1},{opacity:0}],{duration:250,fill:"forwards"});await out.finished;d.hidden=true;out.cancel()
 }
+
+/* ---- host -> friends animation events ---- */
+const anSend=o=>{if(online&&host&&room){try{room.emit("an",o).catch(()=>{})}catch(e){}}};
+let pendingReveal=false,anQueue=[];
+function revealAll(){document.querySelectorAll("#hand .card").forEach(c=>c.classList.add("nw"));reveal()}
+function tryReveal(){if(!pendingReveal||dg)return;pendingReveal=false;revealAll()}
+function runAn(d){
+  if(!d||host)return;
+  try{
+    if(d.t==="deal"){dealShow(+d.n||5,!!d.s,typeof d.d==="number"?d.d:dealer).catch(()=>{})}
+    else if(d.t==="reveal"){pendingReveal=true;setTimeout(tryReveal,200)}
+    else if(d.t==="sweep"&&typeof d.w==="number"){sweep(d.w).catch(()=>{})}
+  }catch(e){}
+}
+function flushAn(){const now=Date.now(),q=anQueue;anQueue=[];q.forEach(x=>{if(now-x.at<8000)runAn(x.d)})}
 
 /* ---- host-side game engine ---- */
 const wait=(p,t,bot)=>new Promise(r=>{pend={p,t,res:r,bot}});
@@ -3058,7 +3103,7 @@ async function round(){
   info=`New hand. ${N(dealer)} deals, ${N((dealer+3)%4)} bids first.`;
   let redeals=0;
   while(true){
-    fr=new Set(hands.flat().map(c=>c.k));dg=true;render();await dealShow(5,true);dg=false;render();reveal();fr=null;await sleep(500);
+    fr=new Set(hands.flat().map(c=>c.k));dg=true;render();anSend({t:"deal",n:5,s:1,d:dealer});await dealShow(5,true);dg=false;render();anSend({t:"reveal"});reveal();fr=null;await sleep(500);
     const noHonor=[(dealer+3)%4].filter(q=>!hands[q].some(c=>c.r>=11));
     if(!noHonor.length||redeals>=10)break;
     info=`🔄 ${N(noHonor[0])} (right of the dealer) has no A, K, Q or J in the first 5 cards and passes the hand. Dealing again…`;render();await sleep(1800);
@@ -3096,14 +3141,14 @@ async function round(){
     added.push(slice);
     hands[p]=sort((hands[p]||[]).concat(slice));
   }
-  fr=new Set(added.flat().map(c=>c.k));dg=true;render();await dealShow(8,false);dg=false;render();reveal();await sleep(700);fr=null;
+  fr=new Set(added.flat().map(c=>c.k));dg=true;render();anSend({t:"deal",n:8,s:0,d:dealer});await dealShow(8,false);dg=false;render();anSend({t:"reveal"});reveal();await sleep(700);fr=null;
   let lead=(hb+3)%4;
   info=`${N(hb)} won the bid; ${N(lead)} (to their right) leads the first trick.`;render();await sleep(800);
   for(let t=0;t<13;t++){cur=[null,null,null,null];led=null;
   for(let i=0;i<4;i++){const p=(lead+4-i)%4,lg=legalCards(hands[p],led);const c=await getCard(p,lg);
   hands[p]=hands[p].filter(x=>x!==c);cur[p]=c;if(c&&!playedCards.includes(c.k))playedCards.push(c.k);if(i==0)led=c.s;turn=-1;render()}
   const w=winnerOf(cur,led);tw[w%2]++;tp[w]++;info=`${N(w)} takes the trick.`;status=["","","",""];status[w]="Trick";render();
-  await sleep(1100);await sweep(w);status[w]="";lead=w}
+  await sleep(1100);anSend({t:"sweep",w});await sweep(w);status[w]="";lead=w}
   cur=[null,null,null,null];led=null;
   const bt=bidder%2,ot=1-bt,made=tw[bt]>=bidVal,need=Math.min(5,13-bidVal),db=made?(bidVal==13?16:bidVal):-bidVal,dd=tw[ot]>=need?need:-need;
   clearOnlineTimer();
@@ -3530,8 +3575,11 @@ $("bJoin").onclick=async()=>{
     myPeer=room.myId||((room.peers().find(p=>p.isMe)||{}).peer);
     if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){if(!started)msg("Connected. Waiting for a seat. The table may be full.");return}
     if(S.go==2){matchBetPaid=false;matchPayoutDone=false;lobbyFriend(S);return}
-    if(!started)showGame();try{apply(S)}catch(e){}
+    const first=!started;if(first)showGame();try{apply(S)}catch(e){}
+    if(first)flushAn();tryReveal();
   });
+  room.on("an",m=>{if(host)return;if(hostPeer&&m.peer!==hostPeer)return;const d=m.data;if(!d)return;
+    if(!started){anQueue.push({d,at:Date.now()});return}runAn(d)});
   room.on("ch",m=>{const d=m.data||{};if(d.m&&typeof d.s==="number"){const senderIdx=d.s;if(senderIdx!==me)showBubble(senderIdx,String(d.m).slice(0,32));}});
   const jn=()=>room.emit("jn",{n:nick()||"Friend"}).catch(()=>{});jn();
   setInterval(()=>{if(!started)jn()},1500);
