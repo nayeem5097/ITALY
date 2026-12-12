@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Italy — Mobile & Timed Online Table</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 :root {
   --bg: #0b0e14;
@@ -3572,134 +3571,82 @@ const msg=t=>{
   } else el.innerHTML=t;
 };
 
+/* ===== Relay room (Render server দিয়ে চলে, PeerJS/WebRTC লাগে না — দুনিয়ার যেকোনো জায়গা থেকে জয়েন করা যায়) ===== */
 function makePeerRoom(roomName, asHost){
   return new Promise((resolve, reject)=>{
-    if(typeof Peer === "undefined"){
-      return reject(new Error("PeerJS library failed to load"));
+    if(typeof EventSource === "undefined" || typeof fetch === "undefined"){
+      return reject(new Error("This browser does not support online play"));
     }
-    const cleanSlug = String(roomName).toLowerCase().replace(/[^a-z0-9-]/g, "");
-    const hostPeerId = "italy-v4-" + cleanSlug;
-    const myPeerId = asHost
-      ? hostPeerId
-      : "italy-v4-" + cleanSlug + "-" + Math.random().toString(36).slice(2, 7);
-
-    const peer = new Peer(myPeerId, { debug: 0 });
-    const handlers = {};
-    const peerListeners = [];
-    const conns = new Map();
-    const peersMeta = new Map();
-    peersMeta.set(myPeerId, { peer: myPeerId, isMe: true, sameTab: true });
-
-    const fire = (ev, payload)=>{
-      (handlers[ev] || []).forEach(fn=>{
-        try{ fn(payload); }catch(err){ console.error(err); }
-      });
+    const BASE = String(window.RELAY_URL || "").replace(/\/+$/, "");   // অ্যাপ র‍্যাপারে লাগলে window.RELAY_URL = "https://italy-iuz6.onrender.com"
+    const rnd = (n)=>{
+      const a = "abcdefghijklmnopqrstuvwxyz0123456789"; let s = "";
+      if(window.crypto && crypto.getRandomValues){ const u = new Uint8Array(n); crypto.getRandomValues(u); for(const x of u) s += a[x % 36]; }
+      else for(let i = 0; i < n; i++) s += a[Math.floor(Math.random() * 36)];
+      return s;
     };
-    const firePeers = (change)=>{
-      peerListeners.forEach(fn=>{
-        try{ fn(change); }catch(err){ console.error(err); }
-      });
-    };
+    const slug = String(roomName).toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 47);
+    const hostId = "italy-v4-" + slug.slice(0, 40);
+    const myId = asHost ? hostId : "italy-v4-c-" + rnd(10);
+    const tok = rnd(24);
+    const qs = "room=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(myId) + "&tok=" + tok;
 
-    const attachConn = (conn)=>{
-      conns.set(conn.peer, conn);
-      if(!peersMeta.has(conn.peer)){
-        peersMeta.set(conn.peer, { peer: conn.peer, isMe: false, sameTab: false });
-      }
-      conn.on("open", ()=>{
-        firePeers({ joined: [{ peer: conn.peer }], left: [] });
-        if(asHost && started){
-          try{ conn.send({ ev: "st", data: snap() }); }catch(e){}
-        }
-      });
-      conn.on("data", (msg)=>{
-        if(!msg || !msg.ev) return;
-        fire(msg.ev, { peer: conn.peer, data: msg.data });
-      });
-      const cleanup = ()=>{
-        if(conns.has(conn.peer)){
-          conns.delete(conn.peer);
-          peersMeta.delete(conn.peer);
-          firePeers({ joined: [], left: [{ peer: conn.peer }] });
-        }
-      };
-      conn.on("close", cleanup);
-      conn.on("error", cleanup);
+    const handlers = {}, peerListeners = [];
+    let known = new Set(), closed = false, settled = false, es = null, chain = Promise.resolve();
+
+    const fire = (ev, payload)=>{ (handlers[ev] || []).forEach(fn=>{ try{ fn(payload); }catch(err){ console.error(err); } }); };
+    const firePeers = (change)=>{ peerListeners.forEach(fn=>{ try{ fn(change); }catch(err){ console.error(err); } }); };
+    const setPeers = (all)=>{
+      const next = new Set((all || []).filter(p => p !== myId));
+      const joined = [...next].filter(p => !known.has(p)).map(p => ({ peer: p }));
+      const left = [...known].filter(p => !next.has(p)).map(p => ({ peer: p }));
+      known = next;
+      if(joined.length || left.length) firePeers({ joined, left });
     };
 
     const api = {
-      myId: myPeerId,
-      close(){ try{ peer.destroy(); }catch(e){} },
-      on(ev, fn){
-        if(!handlers[ev]) handlers[ev] = [];
-        handlers[ev].push(fn);
-      },
-      onPeers(fn){
-        peerListeners.push(fn);
-      },
+      myId,
+      close(){ closed = true; try{ es && es.close(); }catch(e){} },
+      on(ev, fn){ (handlers[ev] = handlers[ev] || []).push(fn); },
+      onPeers(fn){ peerListeners.push(fn); },
       peers(){
-        return [...peersMeta.values()];
+        return [{ peer: myId, isMe: true, sameTab: true }].concat([...known].map(p => ({ peer: p, isMe: false, sameTab: false })));
       },
-      async emit(ev, data){
-        const packet = { ev, data };
-        if(asHost){
-          conns.forEach(conn=>{
-            if(conn.open){
-              try{ conn.send(packet); }catch(e){}
-            }
-          });
-        } else {
-          const hostConn = conns.get(hostPeerId);
-          if(hostConn && hostConn.open){
-            hostConn.send(packet);
-          }
-        }
+      emit(ev, data){
+        if(closed) return Promise.reject(new Error("closed"));
+        const body = JSON.stringify({ topic: ev, data, to: asHost ? undefined : hostId });
+        const p = chain.then(()=> fetch(BASE + "/emit?" + qs, {
+          method: "POST", headers: { "Content-Type": "text/plain" }, body, keepalive: body.length < 60000
+        }).then(r => { if(!r.ok) throw new Error("emit " + r.status); }));
+        chain = p.catch(()=>{});
+        return p;
       }
     };
 
-    let settled = false;
-    const timer = setTimeout(()=>{
-      if(!settled){
-        settled = true;
-        reject(new Error("Connection timeout"));
-      }
-    }, 10000);
+    const fail = (err)=>{
+      if(settled) return;
+      settled = true; clearTimeout(timer); api.close(); reject(err);
+    };
+    const timer = setTimeout(()=> fail(new Error("Connection timeout")), 20000);
 
-    peer.on("open", ()=>{
-      peer.on("connection", (conn)=>{
-        attachConn(conn);
-      });
-      if(!asHost){
-        const conn = peer.connect(hostPeerId, { reliable: true });
-        attachConn(conn);
-        conn.on("open", ()=>{
-          if(!settled){
-            settled = true;
-            clearTimeout(timer);
-            resolve(api);
-          }
-        });
-        conn.on("error", (err)=>{
-          if(!settled){
-            settled = true;
-            clearTimeout(timer);
-            reject(err);
-          }
-        });
-      } else if(!settled){
-        settled = true;
-        clearTimeout(timer);
-        resolve(api);
-      }
-    });
-
-    peer.on("error", (err)=>{
+    es = new EventSource(BASE + "/events?" + qs);
+    es.addEventListener("hello", (e)=>{
+      let d; try{ d = JSON.parse(e.data); }catch(err){ return; }
+      const others = (d.peers || []).filter(p => p !== myId);
       if(!settled){
-        settled = true;
-        clearTimeout(timer);
-        reject(err);
-      }
+        if(!asHost && !others.includes(hostId)) return fail(new Error("Table not found"));
+        known = new Set(others);
+        settled = true; clearTimeout(timer); resolve(api);
+      } else setPeers(d.peers);
     });
+    es.addEventListener("peers", (e)=>{ try{ setPeers(JSON.parse(e.data).all); }catch(err){} });
+    es.addEventListener("msg", (e)=>{
+      let d; try{ d = JSON.parse(e.data); }catch(err){ return; }
+      if(d && d.topic) fire(d.topic, { peer: d.peer, data: d.data });
+    });
+    es.onerror = ()=>{
+      // সার্ভার 400/403/409/503 দিলে EventSource বন্ধ হয়ে যায় (আর retry করে না)
+      if(!settled && es.readyState === 2) fail(new Error(asHost ? "Table code already in use" : "Table is full or unavailable"));
+    };
   });
 }
 
@@ -3886,4 +3833,4 @@ try{
 }catch(e){}
 </script>
 </body>
-</html>
+                    </html>
