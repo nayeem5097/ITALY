@@ -3228,7 +3228,16 @@ room.on("mv",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0){if(!handleTrum
 room.on("ch",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0&&d.m){const txt=String(d.m).slice(0,32);showBubble(s,txt);try{room.emit("ch",{s,m:txt}).catch(()=>{})}catch(e){}}});
 room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)drop(i)});if(ch.joined.length)bc()});
 document.querySelector(".join").hidden=true;$("bSolo").hidden=true;$("bHost").hidden=true;$("bStart").hidden=false;lobbyHost()};
-$("bStart").onclick=()=>{collectMatchEntryBets();showGame();hostLoop()};
+$("bStart").onclick=()=>{
+  collectMatchEntryBets();
+  showGame();
+  if(online && host){
+    bc();
+    setTimeout(()=>{ try{ bc(); }catch(e){} }, 120);
+    setTimeout(()=>{ try{ bc(); }catch(e){} }, 400);
+  }
+  hostLoop();
+};
 $("bJoin").onclick=async()=>{const c=$("code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");if(c.length<3)return msg("Enter the table code first.");msg("Connecting to the online room… this can take up to 10 seconds.");
 const rt=await rtm();if(!rt)return msg(NOROOM);
 try{room=await rt.join("tarneeb-"+c)}catch(e){return msg("Couldn’t join that table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
@@ -3674,6 +3683,7 @@ segs();
                 seatPeer(pid, pkt.data && pkt.data.n);
                 bc();
                 pushStateToAllGuests();
+                setTimeout(()=>{ try{ bc(); pushStateToAllGuests(); }catch(e){} }, 150);
               } else if(pkt.ev === "mv"){
                 const s = occ.indexOf(pid);
                 const d = pkt.data || {};
@@ -3741,7 +3751,8 @@ segs();
                 const S = pkt.data;
                 if(!S || !S.go) return;
                 if(!Array.isArray(S.pl) || S.pl.indexOf(myId) < 0){
-                  if(!started) msg("Connected to host table. Waiting for an open seat…");
+                  try{ conn.send({ ev: "jn", peer: myId, data: { n: nick() || "Friend" } }); }catch(e){}
+                  if(!started) msg("Connected to host table. Requesting an open seat…");
                   return;
                 }
                 if(S.go == 2){
