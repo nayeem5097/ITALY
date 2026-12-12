@@ -387,6 +387,15 @@ input:focus {
   padding: 10px 14px;
 }
 .seatrow span { color: var(--mut); }
+.seatrow { align-items: center; gap: 10px; }
+.seatrow b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+.seatrow.mine { border-color: var(--us); background: rgba(245, 185, 66, 0.12); }
+.seatrow.free b { color: var(--mut); font-weight: 600; }
+.sbadge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.02em; }
+.sbadge.ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+.sbadge.wait { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+.sit-btn { padding: 6px 12px; font-size: 12px; min-height: 0; }
+.lob-note { font-size: 12px; color: var(--mut); margin-top: 6px; }
 
 /* ---- In-Game Layout ---- */
 body.ingame { overflow: hidden; height: 100dvh; }
@@ -2040,6 +2049,15 @@ body.ingame.big-table #hand { --hw: calc(clamp(52px, min(10.2dvh, 14.4vw), 78px)
 .tpanel .tp-main { background: linear-gradient(180deg, #fde047, #f59e0b); color: #1f1300; border: 0; box-shadow: 0 4px 12px rgba(245,158,11,.45); }
 .tpanel .tp-main.tp-alt { background: linear-gradient(180deg, #38bdf8, #0284c7); color: #fff; box-shadow: 0 4px 12px rgba(2,132,199,.45); }
 .tpanel .tp-dbl { min-height: 28px; font-size: 11.5px; font-weight: 700; }
+
+/* ===== v17: lighter, brighter cards on the table ===== */
+.trick .card, body.ingame .trick .card {
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  box-shadow: 0 1px 0 #ffffff, 0 2px 0 #e2e8f0, 0 6px 12px rgba(0,0,0,.32), 0 0 10px rgba(255,255,255,.22);
+  filter: brightness(1.04);
+}
+.trick .card::before, body.ingame .trick .card::before { border: 1px solid rgba(203,213,225,.55); }
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -3454,13 +3472,31 @@ async function rtm(asHost = true){
 
 const NOROOM="Online multiplayer room could not be initialized. Check your internet connection or try again.";
 function showGame(){$("lobby").hidden=true;$("game").hidden=false;started=true;document.body.classList.add("ingame");initQuickChat();renderBubbles()}
-function lobbyHost(){if(started)return;const lab=["You (host)","Opponent","Partner","Opponent"];
-const rows=[0,2,1,3].map(i=>`<div class="seatrow"><span>${lab[i]}</span><b>${occ[i]?N(i):"computer (bot)"}</b></div>`).join("");const n=occ.filter(Boolean).length;
-msg(`Table code <b class="code">${code.toUpperCase()}</b><br>Share the code or invite link so friends can join.<div class="inv-row"><button type="button" class="ghost inv-btn" id="bCopyCode">Copy code</button><button type="button" class="ghost inv-btn" id="bCopyLink">Copy invite link</button></div><div class="seats">${rows}</div>${n}/4 human players seated`);
+const SEAT_LABEL={0:"Host · Team A",2:"Partner · Team A",1:"Opponent · Team B",3:"Opponent · Team B"};
+function seatRowsHTML(pl,names,mePeer,canPick){
+  return [0,2,1,3].map(i=>{
+    const taken=!!pl[i],mine=taken&&pl[i]===mePeer,nmx=esc(names[i]||"");
+    const badge=taken?'<span class="sbadge ok">✓ Joined</span>':'<span class="sbadge wait">Waiting…</span>';
+    const who=taken?(nmx+(mine?" (you)":"")):"Empty seat";
+    const btn=(canPick&&!taken&&i!==0)?`<button type="button" class="ghost sit-btn" data-sit="${i}">Sit here</button>`:"";
+    return `<div class="seatrow${mine?" mine":""}${taken?"":" free"}"><span>${SEAT_LABEL[i]}</span><b>${who} ${badge} ${btn}</b></div>`;
+  }).join("");
+}
+function lobbyHost(){if(started)return;
+const rows=seatRowsHTML(occ,nm,myPeer,false);const n=occ.filter(Boolean).length;
+msg(`Table code <b class="code">${code.toUpperCase()}</b><br>Share the code or invite link so friends can join.<div class="inv-row"><button type="button" class="ghost inv-btn" id="bCopyCode">Copy code</button><button type="button" class="ghost inv-btn" id="bCopyLink">Copy invite link</button></div><div class="seats">${rows}</div>${n}/4 players joined<div class="lob-note">Empty seats will be played by the computer. Friends can switch to any empty seat themselves.</div>`);
 const cc=$("bCopyCode"),cl=$("bCopyLink");
 if(cc)cc.onclick=()=>copyText(code.toUpperCase(),cc,"Code copied");
 if(cl)cl.onclick=()=>copyText(inviteUrl(),cl,"Link copied");
 $("bStart").textContent=n==4?"Start game with 4 friends":"Start now (bots fill open seats)";$("bStart").className=n==4?"":"ghost"}
+function lobbyFriend(S){
+  const pl=S.pl||[],names=S.nm||[],n=pl.filter(Boolean).length;
+  msg(`<b>You’re seated.</b> Table stake: ${(S.btAmt||0)>0?(S.btAmt+" 🪙"):"Free"}<div class="seats">${seatRowsHTML(pl,names,myPeer,true)}</div>${n}/4 players joined<div class="lob-note">Tap “Sit here” to move to another empty seat. Waiting for the host to start…</div>`);
+}
+(function(){const el=$("lmsg");if(!el)return;el.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("[data-sit]");if(!b||host||!room)return;
+  b.disabled=true;room.emit("sw",{s:+b.dataset.sit}).catch(()=>{});
+})})();
 function seatPeer(peer,name){let s=occ.indexOf(peer);if(s<0){s=[2,1,3].find(i=>!occ[i]);if(s==null)return;occ[s]=peer}
 nm[s]=String(name||"Friend").replace(/[^\p{L}\p{N} _.-]/gu,"").trim().slice(0,12)||"Friend";lobbyHost();bc()}
 function drop(i){occ[i]=null;nm[i]=BOT[i];if(pend&&pend.p==i&&pend.t!="new"){const r=pend;pend=null;pr=null;r.res(r.bot())}lobbyHost();bc()}
@@ -3474,6 +3510,9 @@ $("bHost").onclick=async()=>{
   try{room=await rt.join("tarneeb-"+code)}catch(e){return msg("Couldn’t open an online table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
   online=true;host=true;me=0;myPeer=room.myId||"host";occ=[myPeer,null,null,null];nm=[nick()||"Host",BOT[1],BOT[2],BOT[3]];
   room.on("jn",m=>{if(host)seatPeer(m.peer,m.data&&m.data.n)});
+  room.on("sw",m=>{if(!host||started)return;const from=occ.indexOf(m.peer),to=+((m.data||{}).s);
+    if(from<1||![1,2,3].includes(to)||occ[to]||to===from)return;
+    occ[to]=m.peer;nm[to]=nm[from];occ[from]=null;nm[from]=BOT[from];lobbyHost();bc()});
   room.on("mv",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0){if(!handleTrumpAction(s,d.t,d.v))onMove(s,d.t,d.v)}});
   room.on("ch",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0&&d.m){const txt=String(d.m).slice(0,32);showBubble(s,txt);try{room.emit("ch",{s,m:txt}).catch(()=>{})}catch(e){}}});
   room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)drop(i)});if(ch.joined.length)bc()});
@@ -3490,7 +3529,7 @@ $("bJoin").onclick=async()=>{
     if(hostPeer&&m.peer!==hostPeer)return;const S=m.data;if(!S||!S.go)return;hostPeer=m.peer;lastSt=Date.now();
     myPeer=room.myId||((room.peers().find(p=>p.isMe)||{}).peer);
     if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){if(!started)msg("Connected. Waiting for a seat. The table may be full.");return}
-    if(S.go==2){matchBetPaid=false;matchPayoutDone=false;msg(`You’re seated. Table stake: ${(S.btAmt||0)>0?(S.btAmt+" 🪙"):"Free"}. Waiting for host… ${S.pl.filter(Boolean).length}/4 joined`);return}
+    if(S.go==2){matchBetPaid=false;matchPayoutDone=false;lobbyFriend(S);return}
     if(!started)showGame();try{apply(S)}catch(e){}
   });
   room.on("ch",m=>{const d=m.data||{};if(d.m&&typeof d.s==="number"){const senderIdx=d.s;if(senderIdx!==me)showBubble(senderIdx,String(d.m).slice(0,32));}});
@@ -3500,6 +3539,7 @@ $("bJoin").onclick=async()=>{
 };
 document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{if(!host)return;target=+b.dataset.t;segs();if(started)render()});
 setInterval(()=>{if(host&&online&&started)bc()},3000);
+setInterval(()=>{if(host&&online&&!started&&room)bc()},2000);
 segs();
 
 // Auto-fill table code from ?table=XXXX query string if present
