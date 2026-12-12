@@ -718,6 +718,16 @@ body.ingame { overflow: hidden; height: 100dvh; }
   transition: transform 0.2s, box-shadow 0.2s;
 }
 .av svg { width: 100%; height: 100%; border-radius: 50%; }
+.av img.pf { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.pf-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 2px; }
+.pf-pic { width: 76px; height: 76px; flex: none; padding: 0; border-radius: 50%; overflow: hidden; border: 2px solid #f5b942; background: #1e293b; cursor: pointer; min-height: 0; }
+.pf-pic svg, .pf-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-side { min-width: 0; flex: 1; }
+.pf-side .pf-t { margin: 0 0 6px; }
+.pf-side .pf-b { margin-top: 8px; }
+.pf-t { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); margin-bottom: 6px; }
+.pf-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.pf-b button { padding: 7px 12px; font-size: 13px; min-height: 0; }
 .av.us { --c: var(--us); }
 .av.th { --c: var(--them); }
 .av.on {
@@ -2141,8 +2151,15 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
 <section id="lobby" class="lobby">
   <h2>Play Italy</h2>
   <p>Play against the computer on an advance casino table, or set up a table for up to 4 friends online (empty seats are played by the computer).</p>
-  <label for="nick">Your name</label>
-  <input id="nick" maxlength="12" autocomplete="nickname" placeholder="Enter your name">
+  <div class="pf-row">
+    <button type="button" id="pfBtn" class="pf-pic" aria-label="Choose profile photo"></button>
+    <div class="pf-side">
+      <label for="nick" class="pf-t">Your name</label>
+      <input id="nick" maxlength="12" autocomplete="nickname" placeholder="Type your name here">
+      <div class="pf-b"><button type="button" id="pfPick" class="ghost">📷 Photo</button><button type="button" id="pfDel" class="ghost">Remove</button></div>
+    </div>
+    <input type="file" id="pfFile" accept="image/*" hidden>
+  </div>
   <div class="bet-lobby-box">
     <div class="bet-lobby-head">
       <span>Table Entry Bet (Per Player)</span>
@@ -2559,11 +2576,15 @@ function deal(){
 
 const cardHTML=c=>`<div class="card ${c.s%2?"red":""}"><span>${RL[c.r]||c.r}</span><i>${SU[c.s]}</i><b class="pip">${SU[c.s]}</b><u><span>${RL[c.r]||c.r}</span><i>${SU[c.s]}</i></u></div>`;
 const AV='<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="25" r="11" fill="#cbd5e1"/><path d="M9 62C9 45 20 39 32 39S55 45 55 62Z" fill="#cbd5e1"/></svg>';
+const AVOK=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+let myAv=null,avs=[null,null,null,null];
+try{const a=localStorage.getItem("italy_avatar");if(a&&a.length<20000&&AVOK.test(a))myAv=a}catch(e){}
+const avHtml=p=>{const a=avs[p]||(p===me?myAv:null);return a?`<img class="pf" alt="" src="${a}">`:AV};
 const symL=s=>`<span style="color:${s%2?"#fb7185":"#fff"}">${SU[s]}</span>`;
 
 function seatHTML(p,v){
   const n=Math.min(hands[p].length,9);let fan="";for(let i=0;i<n;i++)fan+=`<i style="transform:rotate(${(i-(n-1)/2)*8}deg)"></i>`;
-  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}">${AV}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[p])}</div><div class="bdg">${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
+  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}">${avHtml(p)}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[p])}</div><div class="bdg">${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
 }
 
 function resText(){
@@ -2610,7 +2631,7 @@ function render(){
   }
   $("contract").innerHTML=contract+(bidTeam>=0?` · Defenders need <b>${Math.min(5,13-bidVal)}</b><br>Tricks this hand: Us <b>${tw[mt]}</b> · Them <b>${tw[1-mt]}</b>`:"");
   for(let v=1;v<4;v++){const p=P(v),e=$("seat"+v);e.className="seat "+["","s-l","s-t","s-r"][v];e.innerHTML=seatHTML(p,v)}
-  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}">${AV}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">You</div>`;
+  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}">${avHtml(me)}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[me]||"You")}</div>`;
   $("mest").innerHTML=(bidder==me&&bidTeam>=0&&trump!==null?`${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">${symL(trump)} (Hidden)</span> ${bidVal}`:`${symL(trump)} ${bidVal}`} · `:"")+esc(status[me]);$("mytr").textContent=tp[me];
   for(let v=0;v<4;v++){const p=P(v),sl=$("slot"+v),k=cur[p]?String(cur[p].k):"";
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
@@ -3477,6 +3498,23 @@ function apply(S){
   }
 }
 const nick=()=>String($("nick").value||"").replace(/[^\p{L}\p{N} _.-]/gu,"").trim().slice(0,12);
+const pfPaint=()=>{$("pfBtn").innerHTML=myAv?`<img class="pf" alt="" src="${myAv}">`:AV;$("pfDel").style.display=myAv?"":"none"};
+const pfSave=()=>{try{myAv?localStorage.setItem("italy_avatar",myAv):localStorage.removeItem("italy_avatar")}catch(e){}};
+function pfLoad(f){
+  if(!f||!/^image\//.test(f.type))return;
+  const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const S=96,c=document.createElement("canvas");c.width=c.height=S;const x=c.getContext("2d"),m=Math.min(im.width,im.height);
+    x.fillStyle="#fff";x.fillRect(0,0,S,S);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,S,S);URL.revokeObjectURL(u);
+    const d=c.toDataURL("image/jpeg",.78);
+    if(d.length<20000&&AVOK.test(d)){myAv=d;pfSave();pfPaint()}else msg("Couldn’t use that picture. Try another one.")};
+  im.onerror=()=>{URL.revokeObjectURL(u);msg("Couldn’t read that picture.")};
+  im.src=u}
+$("pfBtn").onclick=$("pfPick").onclick=()=>$("pfFile").click();
+$("pfFile").onchange=e=>{pfLoad(e.target.files&&e.target.files[0]);e.target.value=""};
+$("pfDel").onclick=()=>{myAv=null;pfSave();pfPaint()};
+try{const sn=localStorage.getItem("italy_nick");if(sn&&!$("nick").value)$("nick").value=sn.slice(0,12)}catch(e){}
+$("nick").addEventListener("input",()=>{try{localStorage.setItem("italy_nick",nick())}catch(e){}});
+pfPaint();
 const msg=t=>{
   const el=$("lmsg");
   if(/^(Connecting|Looking for|Connected\. Waiting|You’re seated)/.test(t)){
@@ -3692,28 +3730,29 @@ function seatPeer(peer,name,cid,back){
   occ[s]=peer;seatCid[s]=cid||null;baseNm[s]=clean||"Friend";nm[s]=baseNm[s];offl[s]=false;miss[s]=0;lastSeen[peer]=Date.now();
   if(!started)lobbyHost();bc()
 }
-function drop(i){const r=(pend&&pend.p==i&&pend.t!="new")?pend:null;occ[i]=null;seatCid[i]=null;offl[i]=false;miss[i]=0;baseNm[i]="";nm[i]=BOT[i];if(r){pend=null;pr=null;r.res(r.bot())}lobbyHost();bc()}
+function avBc(){if(!online||!host||!room||!avs.some(Boolean))return;try{room.emit("av",{all:avs.map(a=>a||"")}).catch(()=>{})}catch(e){}}
+function drop(i){avs[i]=null;const r=(pend&&pend.p==i&&pend.t!="new")?pend:null;occ[i]=null;seatCid[i]=null;offl[i]=false;miss[i]=0;baseNm[i]="";nm[i]=BOT[i];if(r){pend=null;pr=null;r.res(r.bot())}lobbyHost();bc()}
 
-$("bSolo").onclick=()=>{if(betAmount>userCoins){msg("Not enough coins! Lower your bet or claim free coins.");return;}host=true;online=false;me=0;occ=["me",null,null,null];nm=[nick()||"You","West","North","East"];collectMatchEntryBets();showGame();hostLoop()};
+$("bSolo").onclick=()=>{if(betAmount>userCoins){msg("Not enough coins! Lower your bet or claim free coins.");return;}host=true;online=false;me=0;occ=["me",null,null,null];nm=[nick()||"You","West","North","East"];avs=[myAv,null,null,null];collectMatchEntryBets();showGame();hostLoop()};
 $("bHost").onclick=async()=>{
   if(betAmount>userCoins){msg("Not enough coins! Lower your bet or claim free coins.");return;}
   msg("Connecting to the online room… this can take up to 10 seconds.");
   const rt=await rtm(true);if(!rt)return msg(NOROOM);
   code=(Math.random().toString(36)+"0000").slice(2,6);
   try{room=await rt.join("tarneeb-"+code)}catch(e){return msg("Couldn’t open an online table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
-  online=true;host=true;me=0;myPeer=room.myId||"host";occ=[myPeer,null,null,null];nm=[nick()||"Host",BOT[1],BOT[2],BOT[3]];offl=[false,false,false,false];miss=[0,0,0,0];seatCid=[null,null,null,null];baseNm=[nm[0],"","",""];lastSeen={};
-  room.on("jn",m=>{if(host){const d=m.data||{};seatPeer(m.peer,d.n,d.c,!!d.b)}});
+  online=true;host=true;me=0;myPeer=room.myId||"host";occ=[myPeer,null,null,null];nm=[nick()||"Host",BOT[1],BOT[2],BOT[3]];offl=[false,false,false,false];miss=[0,0,0,0];seatCid=[null,null,null,null];baseNm=[nm[0],"","",""];lastSeen={};avs=[myAv,null,null,null];if(window._avT)clearInterval(window._avT);window._avT=setInterval(()=>{if(host&&online&&room)avBc()},6000);
+  room.on("jn",m=>{if(host){const d=m.data||{};seatPeer(m.peer,d.n,d.c,!!d.b);const s=occ.indexOf(m.peer);if(s>0&&typeof d.a==="string"&&d.a.length<20000&&AVOK.test(d.a)&&avs[s]!==d.a){avs[s]=d.a;avBc()}}});
   room.on("hb",m=>{if(occ.includes(m.peer))lastSeen[m.peer]=Date.now()});
   room.on("sw",m=>{if(!host||started)return;const from=occ.indexOf(m.peer),to=+((m.data||{}).s);
     if(from<1||![1,2,3].includes(to)||occ[to]||to===from)return;
-    occ[to]=m.peer;nm[to]=nm[from];seatCid[to]=seatCid[from];baseNm[to]=baseNm[from];lastSeen[m.peer]=Date.now();occ[from]=null;seatCid[from]=null;baseNm[from]="";nm[from]=BOT[from];lobbyHost();bc()});
+    avs[to]=avs[from];avs[from]=null;occ[to]=m.peer;nm[to]=nm[from];seatCid[to]=seatCid[from];baseNm[to]=baseNm[from];lastSeen[m.peer]=Date.now();occ[from]=null;seatCid[from]=null;baseNm[from]="";nm[from]=BOT[from];lobbyHost();bc()});
   room.on("mv",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0){lastSeen[m.peer]=Date.now();
     const auto=!!d.a&&d.t==="card",matched=!!(pend&&pend.p===s&&pend.t==="card");
     if(!auto){miss[s]=0;if(offl[s]){offl[s]=false;nm[s]=baseNm[s]||nm[s]}}
     if(!handleTrumpAction(s,d.t,d.v))onMove(s,d.t,d.v);
     if(auto&&matched)onAutoMiss(s)}});
   room.on("ch",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0&&d.m){const txt=String(d.m).slice(0,32);showBubble(s,txt);try{room.emit("ch",{s,m:txt}).catch(()=>{})}catch(e){}}});
-  room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)setOffline(i)});if(ch.joined.length)bc()});
+  room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)setOffline(i)});if(ch.joined.length){bc();avBc()}});
   document.querySelector(".join").hidden=true;const rb=$("rejoinBox");if(rb)rb.hidden=true;$("bSolo").hidden=true;$("bHost").hidden=true;$("bStart").hidden=false;lobbyHost()
 };
 $("bStart").onclick=()=>{collectMatchEntryBets();showGame();hostLoop()};
@@ -3747,7 +3786,8 @@ function attachFriend(r){
   r.on("an",m=>{if(host||room!==r)return;if(hostPeer&&m.peer!==hostPeer)return;const d=m.data;if(!d)return;
     if(!started){anQueue.push({d,at:Date.now()});return}runAn(d)});
   r.on("ch",m=>{const d=m.data||{};if(d.m&&typeof d.s==="number"){const senderIdx=d.s;if(senderIdx!==me)showBubble(senderIdx,String(d.m).slice(0,32));}});
-  const jn=()=>{const n=nick()||((loadSess()||{}).n)||"";const o={c:CID,b:wantBack?1:0};if(n)o.n=n;r.emit("jn",o).catch(()=>{})};friendJn=jn;jn();
+  r.on("av",m=>{if(host||room!==r)return;if(hostPeer&&m.peer!==hostPeer)return;const A=(m.data||{}).all;if(!Array.isArray(A))return;avs=[0,1,2,3].map(i=>{const a=A[i];return(typeof a==="string"&&a.length<20000&&AVOK.test(a))?a:null});if(started)render()});
+  const jn=()=>{const n=nick()||((loadSess()||{}).n)||"";const o={c:CID,b:wantBack?1:0};if(n)o.n=n;if(myAv)o.a=myAv;r.emit("jn",o).catch(()=>{})};friendJn=jn;jn();
   let tick=0;friendTimers.forEach(clearInterval);
   friendTimers=[setInterval(()=>{if(room!==r)return;tick++;if(!seated)jn();if(tick%2===0)r.emit("hb",{}).catch(()=>{})},1500)];
 }
