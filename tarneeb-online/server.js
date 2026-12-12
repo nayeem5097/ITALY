@@ -14,6 +14,10 @@ const bcast = (r, ev, obj, except) => { for (const [id, p] of r.peers) if (p.res
 http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const name = u.searchParams.get("room"), id = u.searchParams.get("id"), tok = u.searchParams.get("tok");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") return res.writeHead(204).end();
+  if (u.pathname === "/health") return res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
 
   if (u.pathname === "/events") {
     if (!okName(name) || !okId(id) || !okId(tok)) return res.writeHead(400).end();
@@ -45,13 +49,14 @@ http.createServer((req, res) => {
 
   if (u.pathname === "/emit" && req.method === "POST") {
     let body = "";
-    req.on("data", c => { body += c; if (body.length > 8192) req.destroy(); });
+    req.on("data", c => { body += c; if (body.length > 262144) req.destroy(); });
     req.on("end", () => {
       const r = rooms.get(name), p = r && r.peers.get(id);
       if (!p || p.tok !== tok) return res.writeHead(403).end();
       let m; try { m = JSON.parse(body); } catch (e) { return res.writeHead(400).end(); }
       if (!m || typeof m.topic !== "string" || m.topic.length > 20) return res.writeHead(400).end();
-      bcast(r, "msg", { topic: m.topic, data: m.data, peer: id }, id);
+      if (typeof m.to === "string") { const t = r.peers.get(m.to); if (t && t.res) send(t.res, "msg", { topic: m.topic, data: m.data, peer: id }); }
+      else bcast(r, "msg", { topic: m.topic, data: m.data, peer: id }, id);
       res.writeHead(204).end();
     });
     return;
