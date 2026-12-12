@@ -2092,6 +2092,14 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
 .rejoin span { flex: 1; font-size: 13px; color: #e2e8f0; }
 .rejoin b { letter-spacing: 3px; color: var(--us); }
 .rejoin button { padding: 6px 12px; font-size: 13px; min-height: 0; }
+
+/* ===== v20: blind trump pick ===== */
+#hand .bk { width: var(--hw); height: calc(var(--hw) * 1.44); border-radius: 9px; box-sizing: border-box; flex: none; margin: 0 3px; }
+#hand .bk.pick { cursor: pointer; transition: transform .15s ease-out; }
+#hand .bk.pick:hover, #hand .bk.pick:focus-visible { transform: translateY(-10px); }
+#blindShow { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 85; text-align: center; pointer-events: none; }
+#blindShow .bs-card .card { --cw: 112px; width: 112px; height: 161px; margin: 0 auto; }
+#blindShow .bs-txt { margin-top: 14px; padding: 8px 14px; border-radius: 12px; background: rgba(15,23,42,.95); border: 1px solid #f5b942; color: #fde68a; font: 700 14px/1.35 system-ui, sans-serif; }
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -2340,6 +2348,7 @@ const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms
 const RM=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LITE=(()=>{try{return matchMedia("(hover: none), (pointer: coarse), (max-width: 820px)").matches}catch(e){return false}})();if(LITE)document.documentElement.classList.add("lite");
 const AUTO_LIMIT=2;
+let forcedBid=false,restDealt=false,blind={p:-1,ph:"",k:-1};
 let offl=[false,false,false,false],miss=[0,0,0,0],seatCid=[null,null,null,null],baseNm=["","","",""],lastSeen={},offPend=null,offAt=0;
 const CID=(()=>{try{let c=localStorage.getItem("italy_cid");if(!c){c=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);localStorage.setItem("italy_cid",c)}return c}catch(e){return Math.random().toString(36).slice(2,12)}})();
 const saveSess=(c,n)=>{try{localStorage.setItem("italy_sess",JSON.stringify({c,n:n||"",t:Date.now()}))}catch(e){}};
@@ -2607,27 +2616,29 @@ function render(){
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
   if(k&&!had){const src=v==0?(from||$("hand").getBoundingClientRect()):$("seat"+v).getBoundingClientRect();from=null;flyIn(sl.firstChild,src)}}}
   let it=res?resText():info;
-  if(pr&&pr.s==me){if(pr.t=="card")it=led===null?"You lead. Play a card.":`Follow ${SU[led]} if you can.`;else if(pr.t=="bid")it=pr.f?"Everyone passed. If you pass, your bid is 7.":"Your turn to bid.";else if(pr.t=="trump")it=""}
+  if(pr&&pr.s==me){if(pr.t=="card")it=led===null?"You lead. Play a card.":`Follow ${SU[led]} if you can.`;else if(pr.t=="bid")it=pr.f?"Everyone passed. If you pass, your bid is 7.":"Your turn to bid.";else if(pr.t=="trump"||pr.t=="trumpMode"||pr.t=="blindPick")it=""}
   const potTag = (tablePot > 0 && started) ? `<span class="pot-badge">Pot: ${tablePot.toLocaleString()} 🪙${handDoubleMult>1?" ("+handDoubleMult+"x)":""}</span>` : "";
   $("info").innerHTML = it + potTag; if(typeof updateTimerBadge==="function") updateTimerBadge();
   const h=$("hand");h.innerHTML="";let row=null;const mine=hands[me]||[];
   const lg=pr&&pr.t=="card"&&pr.s==me?legalCards(mine,led):null;
-  mine.forEach((c,i)=>{if(i%7==0){row=document.createElement("div");row.className="row";h.appendChild(row)}
+  const blindBacks=(blind.p===me&&(blind.ph==="mix"||blind.ph==="pick"||blind.ph==="show"));
+  (blindBacks?[]:mine).forEach((c,i)=>{if(i%7==0){row=document.createElement("div");row.className="row";h.appendChild(row)}
   const t=document.createElement("div");t.innerHTML=cardHTML(c);const d=t.firstChild;if(fr&&fr.has(c.k)&&!trumpPickMode)d.classList.add("nw");
   if(trump!==null&&trumpHidden&&!trumpRevealed&&me===trumpHolder&&trumpCardKey!==null&&c.k===trumpCardKey)d.classList.add("secret-trump");
-  if(trumpPickMode||(pend&&pend.p===me&&pend.t==="stashPick")){
+  if(trumpPickMode||(pend&&pend.p===me&&pend.t==="stashPick")||(!host&&pr&&pr.t==="stashPick"&&pr.s===me)){
     d.classList.add("ok");d.tabIndex=0;
     const pickStash=(ev)=>{
       if(ev){ev.preventDefault();ev.stopPropagation();}
       from=d.getBoundingClientRect();
-      completeStashPick(c.k);
+      if(host)completeStashPick(c.k);else act("stashPick",c.k);
     };
     d.onclick=pickStash;
     d.onpointerup=pickStash;
     d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pickStash(e)};
   } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;render()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
   row.appendChild(d)});
-  h.classList.toggle("dealing",dg);panel();
+  if(blindBacks)drawBlindBacks(h,mine.length);
+  h.classList.toggle("dealing",dg);panel();renderBlindOverlay();
 
   const tb=$("trumpBar");if(tb){tb.innerHTML="";
     const box=document.createElement("div"),inf=document.createElement("div"),btns=document.createElement("div");
@@ -2688,6 +2699,14 @@ function panel(){
     $("mHide").onclick=()=>{trumpHideChoice=true;pk="";panel()};
     $("mOpen").onclick=()=>{trumpHideChoice=false;pk="";panel()};
     SU.forEach((s,i)=>add(b,s,()=>{clr();act("trump",{s:i,hide:trumpHideChoice})},i%2?"sui red":"sui"));
+  }
+  else if(pr.t=="trumpMode"){
+    p.innerHTML=`<p>Everyone passed, so you must bid. How do you want to pick the trump?</p><div class='btns'></div>`;const b=p.lastChild;
+    add(b,"👀 Look at my cards & choose",()=>{clr();act("trumpMode","see")});
+    add(b,"🎴 Blind pick: get all 13 cards, mix & touch 1",()=>{clr();act("trumpMode","blind")},"ghost");
+  }
+  else if(pr.t=="blindPick"){
+    p.innerHTML=`<p>All 13 of your cards are face down and mixed. <b>Touch one card</b>. Only you will see it, and its suit becomes the secret trump.</p>`;
   }
   else if(pr.t=="stashPick"){
     const sTxt = typeof pr.suit === "number" ? ` (${SU[pr.suit]})` : "";
@@ -2873,7 +2892,8 @@ async function dealShow(n,shuf,dlr){
   $("hr").animate([{transform:"translateX(0) rotate(0)"},{transform:"translateX(16px) rotate(10deg)"},{transform:"translateX(-8px) rotate(0)"}],{duration:380,iterations:3,easing:"ease-in-out"});
   sv.animate([{transform:"translateY(0)"},{transform:"translateY(-4px)"},{transform:"translateY(0)"}],{duration:380,iterations:3});await sleep(1150)}
   const f=dk.getBoundingClientRect();
-  for(let c=0;c<n;c++)for(let k=1;k<=4;k++){
+  const sizes=n==8?[4,4]:[n];
+  for(const sz of sizes)for(let k=1;k<=4;k++)for(let c=0;c<sz;c++){
     const v=V((dlr+4-k)%4),tgtEl=$(v==0?"hand":"seat"+v),t=tgtEl.getBoundingClientRect();
     const dx=t.left+t.width/2-f.left-f.width/2, dy=t.top+t.height/2-f.top-f.height/2;
     const rot=Math.floor(Math.random()*50-25);
@@ -2908,9 +2928,69 @@ function runAn(d){
     if(d.t==="deal"){dealShow(+d.n||5,!!d.s,typeof d.d==="number"?d.d:dealer).catch(()=>{})}
     else if(d.t==="reveal"){pendingReveal=true;setTimeout(tryReveal,200)}
     else if(d.t==="sweep"&&typeof d.w==="number"){sweep(d.w).catch(()=>{})}
+    else if(d.t==="mix"&&typeof d.p==="number"){setTimeout(()=>{mixAnim(d.p).catch(()=>{})},300)}
   }catch(e){}
 }
 function flushAn(){const now=Date.now(),q=anQueue;anQueue=[];q.forEach(x=>{if(now-x.at<8000)runAn(x.d)})}
+
+/* ---- blind trump pick (forced dealer) ---- */
+function drawBlindBacks(h,n){
+  let row=null;
+  for(let i=0;i<n;i++){
+    if(i%7==0){row=document.createElement("div");row.className="row";h.appendChild(row)}
+    const d=document.createElement("div");d.className="back bk"+(blind.ph==="pick"?" pick":"");
+    if(blind.ph==="pick"){
+      d.tabIndex=0;
+      const go=ev=>{if(ev){ev.preventDefault();ev.stopPropagation()}act("blindPick",i)};
+      d.onclick=go;d.onpointerup=go;d.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")go(e)};
+    }
+    row.appendChild(d);
+  }
+}
+function renderBlindOverlay(){
+  let o=$("blindShow");
+  const on=blind.p===me&&blind.ph==="show"&&blind.k>=0;
+  if(!on){if(o)o.remove();return}
+  if(o)return;
+  const c=dec(+blind.k);o=document.createElement("div");o.id="blindShow";
+  o.innerHTML=`<div class="bs-card">${cardHTML(c)}</div><div class="bs-txt">Your secret trump: <b>${symL(c.s)}</b><br><small>Only you can see this card</small></div>`;
+  document.body.appendChild(o);
+  if(o.animate&&!RM())o.animate([{opacity:0,transform:"translate(-50%,-50%) scale(.6)"},{opacity:1,transform:"translate(-50%,-50%) scale(1)"}],{duration:420,easing:"ease-out"});
+}
+async function mixAnim(p){
+  if(RM()){await sleep(700);return}
+  const v=V(p);
+  if(v===0){
+    const els=[...document.querySelectorAll("#hand .bk")];
+    const w=Math.max(60,$("hand").getBoundingClientRect().width*0.45);
+    els.forEach(el=>{
+      if(!el.animate)return;
+      const kf=[{transform:"perspective(500px) rotateY(88deg)",offset:0},{transform:"none",offset:.14}];
+      for(let k=1;k<=6;k++)kf.push({transform:`translate(${(Math.random()*2-1)*w}px,${(Math.random()*2-1)*26}px) rotate(${Math.floor(Math.random()*60-30)}deg)`,offset:.14+k*.12});
+      kf.push({transform:"none",offset:1});
+      el.animate(kf,{duration:2200,easing:"ease-in-out"});
+    });
+  }else{
+    const fan=document.querySelector("#seat"+v+" .fan");
+    if(fan&&fan.animate)fan.animate([{transform:"translateX(0)"},{transform:"translateX(-8px) rotate(-6deg)"},{transform:"translateX(8px) rotate(6deg)"},{transform:"translateX(0)"}],{duration:300,iterations:7});
+  }
+  await sleep(2300);
+}
+async function blindTrump(p){
+  const h=hands[p]||[];if(h.length<2)return null;
+  const perm=h.map((_,i)=>i);for(let i=perm.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]]}
+  blind={p,ph:"mix",k:-1};info=`${N(p)} chose a blind pick: the cards go face down and get mixed…`;render();
+  anSend({t:"mix",p});await mixAnim(p);
+  blind={p,ph:"pick",k:-1};pr={s:p,t:"blindPick"};info=`${N(p)} is choosing one face-down card…`;render();
+  const idx=await wait(p,"blindPick",()=>Math.floor(Math.random()*h.length));
+  const card=h[perm[Math.min(Math.max(+idx||0,0),h.length-1)]];
+  blind={p,ph:"show",k:card.k};pr=null;info=`${N(p)} looked at the chosen card. The trump is secret.`;render();
+  await sleep(3200);
+  blind={p:-1,ph:"",k:-1};
+  trump=card.s;trumpHidden=true;trumpRevealed=false;trumpHolder=p;trumpReqBy=-1;
+  stashTrumpCardFromHand(p,card);trumpPickMode=false;pr=null;render();
+  return {s:card.s,hide:true,stashed:true,stashCard:card};
+}
 
 /* ---- host-side game engine ---- */
 const wait=(p,t,bot)=>new Promise(r=>{pend={p,t,res:r,bot}});
@@ -2951,6 +3031,8 @@ function onMove(p,t,v){
     else {const s=+v;if(!(s>=0&&s<4))return;val={s,hide:true};}
   }
   else if(t=="stashPick"){val=(hands[p]||[]).find(x=>x.k===+v)||(hands[p]||[])[0];if(!val)return}
+  else if(t=="trumpMode"){val=(v==="blind")?"blind":"see"}
+  else if(t=="blindPick"){v=+v;if(!(Number.isInteger(v)&&v>=0&&v<(hands[p]||[]).length))return;val=v}
   else if(t=="card"){val=legalCards(hands[p],led).find(x=>x.k===+v);if(!val)return}
   else if(t=="new")val=1;else return;
   const r=pend;pend=null;pr=null;r.res(val)
@@ -3035,6 +3117,16 @@ function completeStashPick(cardKey){
 async function getTrump(p){
   turn=p;info=`${N(p)} is choosing trump.`;
   if(occ[p]){
+    if(forcedBid&&p===dealer){
+      pr={s:p,t:"trumpMode"};render();
+      const mode=await wait(p,"trumpMode",()=>"see");
+      pr=null;
+      if(mode==="blind"){
+        blind={p,ph:"mix",k:-1};
+        await dealRemaining();
+        const br=await blindTrump(p);if(br)return br
+      }
+    }
     pr={s:p,t:"trump"};render();
     const chosen=await wait(p,"trump",()=>({s:aiTrump(hands[p]),hide:true,stashCard:null}));
     if(chosen.hide){
@@ -3112,7 +3204,26 @@ async function getCard(p,lg){
   ringSeat=p;ringTotal=0.7;ringStart=Date.now();render();await sleep(700);ringSeat=-1;updateRings();return aiPlay(p,lg,led)
 }
 
+async function dealRemaining(){
+  info="Dealing remaining cards so each player has 13.";render();await sleep(500);
+  const allRem=rest.flat();
+  for(let i=allRem.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[allRem[i],allRem[j]]=[allRem[j],allRem[i]]}
+  let ptr=0;
+  const added=[];
+  for(let p=0;p<4;p++){
+    const stashedCount=(trumpStashed&&trumpStashOwner===p)?1:0;
+    const needCards=13-stashedCount-(hands[p]||[]).length;
+    const slice=allRem.slice(ptr,ptr+Math.max(0,needCards));
+    ptr+=Math.max(0,needCards);
+    added.push(slice);
+    hands[p]=sort((hands[p]||[]).concat(slice));
+  }
+  fr=new Set(added.flat().map(c=>c.k));dg=true;render();anSend({t:"deal",n:8,s:0,d:dealer});await dealShow(8,false);dg=false;render();anSend({t:"reveal"});reveal();await sleep(700);fr=null;
+  restDealt=true;
+}
+
 async function round(){
+  forcedBid=false;restDealt=false;blind={p:-1,ph:"",k:-1};
   deal();playedCards=[];trump=null;trumpHidden=false;trumpRevealed=false;trumpCardKey=null;trumpReqBy=-1;trumpHolder=-1;trumpStashed=false;trumpStashCard=null;trumpStashOwner=-1;trumpPickMode=false;bidTeam=-1;tw=[0,0];tp=[0,0,0,0];cur=[null,null,null,null];status=["","","",""];turn=-1;contract="";res=null;pr=null;led=null;
   info=`New hand. ${N(dealer)} deals, ${N((dealer+3)%4)} bids first.`;
   let redeals=0;
@@ -3124,7 +3235,7 @@ async function round(){
     redeals++;deal();
   }
   let high=0,hb=-1;
-  for(let i=1;i<=4;i++){const p=(dealer+4-i)%4,force=i==4&&hb<0;const b=await getBid(p,high,force);
+  for(let i=1;i<=4;i++){const p=(dealer+4-i)%4,force=i==4&&hb<0;const b=await getBid(p,high,force);if(force)forcedBid=true;
   if(b){high=b;hb=p}status[p]=b?"Bid "+b:"Pass";contract=hb>=0?`Highest bid: <b>${high}</b> by ${N(hb)}`:"";turn=-1;render()}
   bidder=hb;bidVal=high;bidTeam=hb%2;status=["","","",""];
   contract=`${N(hb)} won the bid with <b>${high}</b>.`;
@@ -3142,20 +3253,7 @@ async function round(){
     contract=`Contract: <b>${high}</b> by ${N(hb)}, trump ${sym(trump)}`;
   }
   turn=-1;
-  info="Dealing remaining cards so each player has 13.";render();await sleep(500);
-  const allRem=rest.flat();
-  for(let i=allRem.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[allRem[i],allRem[j]]=[allRem[j],allRem[i]]}
-  let ptr=0;
-  const added=[];
-  for(let p=0;p<4;p++){
-    const stashedCount=(trumpStashed&&trumpStashOwner===p)?1:0;
-    const needCards=13-stashedCount-(hands[p]||[]).length;
-    const slice=allRem.slice(ptr,ptr+Math.max(0,needCards));
-    ptr+=Math.max(0,needCards);
-    added.push(slice);
-    hands[p]=sort((hands[p]||[]).concat(slice));
-  }
-  fr=new Set(added.flat().map(c=>c.k));dg=true;render();anSend({t:"deal",n:8,s:0,d:dealer});await dealShow(8,false);dg=false;render();anSend({t:"reveal"});reveal();await sleep(700);fr=null;
+  if(!restDealt)await dealRemaining();
   let lead=(hb+3)%4;
   info=`${N(hb)} won the bid; ${N(lead)} (to their right) leads the first trick.`;render();await sleep(800);
   for(let t=0;t<13;t++){cur=[null,null,null,null];led=null;
@@ -3352,7 +3450,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
   }, 1000);
 }
 
-const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ});
+const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ,bl:blind});
 function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).catch(()=>{})}catch(e){}},100)}
 function apply(S){
   if(online && !host && room && room.myId) myPeer = room.myId;
@@ -3368,7 +3466,7 @@ function apply(S){
   hands=a(S.h).map(h=>a(h).map(k=>dec(+k)));while(hands.length<4)hands.push([]);
   playedCards=a(S.pc).map(Number);trump=S.tr==null?null:+S.tr;trumpHidden=!!S.thid;trumpRevealed=S.trev==null?!trumpHidden:!!S.trev;trumpReqBy=S.treq==null?-1:+S.treq;trumpHolder=S.thld==null?-1:+S.thld;trumpStashed=!!S.tst;trumpStashOwner=S.tso==null?-1:+S.tso;trumpStashCard=(trumpStashed&&S.tsh!=null&&+S.tsh>=0&&me===trumpStashOwner)?dec(+S.tsh):null;if(me!==trumpHolder)trumpCardKey=null;bidder=+S.bd||0;bidVal=+S.bv||0;bidTeam=S.bt==null?-1:+S.bt;tw=a(S.tw).map(Number);tp=a(S.tp).map(Number);while(tp.length<4)tp.push(0);scores=a(S.sc).map(Number);dealer=+S.dl||0;
   cur=a(S.c).map(k=>k<0?null:dec(+k));status=a(S.st).map(String);turn=S.tn==null?-1:+S.tn;info=safe(S.inf);contract=safe(S.ct);pr=S.pr||null;led=S.ld==null?null:+S.ld;
-  nm=a(S.nm).map(n=>String(n).slice(0,16));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;occ=a(S.pl);
+  nm=a(S.nm).map(n=>String(n).slice(0,16));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;occ=a(S.pl);blind=(S.bl&&typeof S.bl==="object")?S.bl:{p:-1,ph:"",k:-1};
   const i=occ.indexOf(myPeer);if(i>=0)me=i;render();
   if(!host && online && started && !res && pr && pr.t==="card"){
     const tok = `${pr.s}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}`;
