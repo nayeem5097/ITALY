@@ -719,6 +719,27 @@ body.ingame { overflow: hidden; height: 100dvh; }
 }
 .av svg { width: 100%; height: 100%; border-radius: 50%; }
 .av img.pf { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.lv-ov { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2,6,23,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: lvFade .22s ease-out both; }
+.lv-ov.out { animation: lvFadeOut .18s ease-in both; }
+.lv-card { width: min(340px, 100%); box-sizing: border-box; padding: 26px 22px 20px; border-radius: 20px; text-align: center; color: #e2e8f0; background: linear-gradient(160deg, #1e293b, #0f172a); border: 1px solid rgba(245,185,66,.45); box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04) inset; animation: lvPop .32s cubic-bezier(.2,1.25,.35,1) both; }
+.lv-ov.out .lv-card { animation: lvPopOut .18s ease-in both; }
+.lv-ico { width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: rgba(245,185,66,.12); border: 1px solid rgba(245,185,66,.5); animation: lvRing 1.8s ease-out infinite; }
+.lv-t { margin: 0 0 6px; font-size: 19px; font-weight: 800; letter-spacing: .01em; color: #f8fafc; }
+.lv-m { margin: 0; font-size: 14px; line-height: 1.5; color: #94a3b8; }
+.lv-w { margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; color: #fde68a; background: rgba(245,185,66,.1); border: 1px solid rgba(245,185,66,.35); }
+.lv-b { display: flex; gap: 10px; margin-top: 20px; }
+.lv-b button { flex: 1; min-height: 44px; padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .12s ease, filter .12s ease; }
+.lv-b button:active { transform: scale(.96); }
+.lv-stay { color: #0f172a; background: linear-gradient(180deg, #fcd34d, #f5b942); border: 0; }
+.lv-go { color: #fecdd3; background: rgba(244,63,94,.12); border: 1px solid rgba(244,63,94,.55); }
+.lv-go:hover { filter: brightness(1.2); }
+@keyframes lvFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lvFadeOut { from { opacity: 1 } to { opacity: 0 } }
+@keyframes lvPop { from { opacity: 0; transform: translateY(18px) scale(.88) } to { opacity: 1; transform: none } }
+@keyframes lvPopOut { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(10px) scale(.94) } }
+@keyframes lvRing { 0% { box-shadow: 0 0 0 0 rgba(245,185,66,.45) } 100% { box-shadow: 0 0 0 16px rgba(245,185,66,0) } }
+@media (prefers-reduced-motion: reduce) { .lv-ov, .lv-card, .lv-ico, .lv-ov.out { animation: none !important; } }
+.gback { padding: 6px 10px; font-size: 12px; min-height: 0; white-space: nowrap; border-radius: 999px; }
 .pf-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 2px; }
 .pf-pic { width: 76px; height: 76px; flex: none; padding: 0; border-radius: 50%; overflow: hidden; border: 2px solid #f5b942; background: #1e293b; cursor: pointer; min-height: 0; }
 .pf-pic svg, .pf-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2189,6 +2210,7 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
   <div id="lmsg" role="status"></div>
   <div class="btns" style="margin-top:12px">
     <button id="bStart" hidden>Start game</button>
+    <button id="bLobBack" type="button" class="ghost" hidden>⬅ Back to menu</button>
   </div>
 </section>
 
@@ -2208,7 +2230,7 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
       </div>
       <div class="lg"><i class="u"></i>You &amp; partner<i class="t"></i>Opponents<br>Score · <span id="tgl">to 41</span></div>
     </div>
-    <div></div>
+    <div style="display:flex;justify-content:center;align-items:flex-start"><button type="button" id="gBack" class="ghost gback" aria-label="Back to menu">⬅ Menu</button></div>
     <div class="trumpbox">
       <div class="tcard empty" id="tcard">–</div>
       <small>TRUMP</small>
@@ -3515,8 +3537,31 @@ $("pfDel").onclick=()=>{myAv=null;pfSave();pfPaint()};
 try{const sn=localStorage.getItem("italy_nick");if(sn&&!$("nick").value)$("nick").value=sn.slice(0,12)}catch(e){}
 $("nick").addEventListener("input",()=>{try{localStorage.setItem("italy_nick",nick())}catch(e){}});
 pfPaint();
+function leaveToMenu(){
+  try{if(room&&room.close)room.close()}catch(e){}
+  try{if(typeof saveWallet==="function")saveWallet()}catch(e){}
+  try{clearSess()}catch(e){}
+  location.replace(location.pathname);
+}
+$("bLobBack").onclick=leaveToMenu;
+function askLeave(){
+  if(document.querySelector(".lv-ov"))return;
+  const pay=started&&betAmount>0&&!res;
+  const ov=document.createElement("div");ov.className="lv-ov";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","lvT");
+  ov.innerHTML=`<div class="lv-card"><div class="lv-ico" aria-hidden="true">🚪</div><h3 class="lv-t" id="lvT">Leave this game?</h3><p class="lv-m">You will return to the main menu and this table will be closed for you.</p>${pay?`<div class="lv-w">⚠️ Your entry bet of <b>${betAmount} 🪙</b> for this match will be forfeited.</div>`:""}<div class="lv-b"><button type="button" class="lv-stay">Keep playing</button><button type="button" class="lv-go">Leave game</button></div></div>`;
+  document.body.appendChild(ov);
+  const close=cb=>{document.removeEventListener("keydown",key);ov.classList.add("out");setTimeout(()=>{ov.remove();if(cb)cb()},180)};
+  const key=e=>{if(e.key==="Escape")close()};
+  document.addEventListener("keydown",key);
+  ov.addEventListener("click",e=>{if(e.target===ov)close()});
+  ov.querySelector(".lv-stay").onclick=()=>close();
+  ov.querySelector(".lv-go").onclick=()=>close(leaveToMenu);
+  ov.querySelector(".lv-stay").focus();
+}
+$("gBack").onclick=askLeave;
 const msg=t=>{
   const el=$("lmsg");
+  const lb=$("bLobBack");if(lb)lb.hidden=!(((online&&room&&!started))||/^(Connecting|Looking for)/.test(String(t)));
   if(/^(Connecting|Looking for|Connected\. Waiting|You’re seated)/.test(t)){
     const parts=String(t).split(/\. |… /);
     const title=(parts[0]||t).replace(/…$/,"").replace(/\.$/,"");
