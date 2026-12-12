@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Italy — Mobile & Timed Online Table</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 :root {
   --bg: #0b0e14;
@@ -1836,6 +1835,68 @@ body.ingame.big-table .dock {
   .wallet-pill { padding: 2px 7px; font-size: 11px; }
 }
 
+
+/* ---- Round Ring Timer Around Late Player ---- */
+.turn-ring-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+.turn-ring-svg {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 0 6px rgba(245, 185, 66, 0.55));
+}
+.turn-ring-svg.warn {
+  filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.85));
+}
+.turn-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 3.2;
+}
+.turn-ring-prog {
+  fill: none;
+  stroke: #f5b942;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s linear, stroke 0.2s ease;
+}
+.turn-ring-svg.warn .turn-ring-prog {
+  stroke: #fb7185;
+}
+.turn-ring-sec {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  min-width: 22px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(245, 185, 66, 0.75);
+  color: #fde68a;
+  font: 800 9.5px/16px 'Plus Jakarta Sans', sans-serif;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.turn-ring-sec.warn {
+  background: rgba(159, 18, 57, 0.96);
+  border-color: #fda4af;
+  color: #ffe4e6;
+}
+
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -1949,6 +2010,7 @@ body.ingame.big-table .dock {
             <div id="dlr" class="dlr" hidden>
               <svg id="dsvg" viewBox="0 0 140 165" role="img" aria-label="Dealer">
                 <defs>
+                  <!-- Soft Glowing Skin -->
                   <linearGradient id="dsk" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stop-color="#ffe7d6"/>
                     <stop offset="55%" stop-color="#f7c4a5"/>
@@ -1958,6 +2020,7 @@ body.ingame.big-table .dock {
                     <stop offset="0%" stop-color="#d88d6c" stop-opacity="0.45"/>
                     <stop offset="100%" stop-color="#c97754" stop-opacity="0"/>
                   </linearGradient>
+                  <!-- Silky Layered Chestnut-Espresso Hair -->
                   <linearGradient id="dhr" x1="0.15" y1="0" x2="0.85" y2="1">
                     <stop offset="0%" stop-color="#4a2518"/>
                     <stop offset="40%" stop-color="#28120b"/>
@@ -1968,6 +2031,7 @@ body.ingame.big-table .dock {
                     <stop offset="50%" stop-color="#b86b49" stop-opacity="0.65"/>
                     <stop offset="100%" stop-color="#8c4e32" stop-opacity="0"/>
                   </linearGradient>
+                  <!-- Tailored Royal Casino Vest & Gold Trim -->
                   <linearGradient id="dvest" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="#1e293b"/>
                     <stop offset="55%" stop-color="#0f172a"/>
@@ -1983,6 +2047,7 @@ body.ingame.big-table .dock {
                     <stop offset="50%" stop-color="#e11d48"/>
                     <stop offset="100%" stop-color="#881337"/>
                   </linearGradient>
+                  <!-- Expressive Anime-Glam Iris -->
                   <radialGradient id="dir" cx="0.45" cy="0.35" r="0.65">
                     <stop offset="0%" stop-color="#38bdf8"/>
                     <stop offset="45%" stop-color="#1d4ed8"/>
@@ -1991,62 +2056,99 @@ body.ingame.big-table .dock {
                   <filter id="dbl"><feGaussianBlur stdDeviation="2.2"/></filter>
                   <filter id="dsoft"><feGaussianBlur stdDeviation="1.1"/></filter>
                 </defs>
+
+                <!-- Back Flowing Waves of Hair -->
                 <path d="M31 62 C22 20, 118 20, 109 62 C114 96, 122 126, 108 148 C98 136, 94 114, 92 98 L48 98 C46 114, 42 136, 32 148 C18 126, 26 96, 31 62 Z" fill="url(#dhr)"/>
                 <path d="M36 74 C30 100, 26 124, 34 142 M104 74 C110 100, 114 124, 106 142" stroke="#5c2f1e" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.55"/>
+
+                <!-- Shoulders & Crisp White Blouse -->
                 <path d="M22 162 C22 122, 44 108, 70 108 C96 108, 118 122, 118 162 Z" fill="#f8fafc"/>
+                <!-- Tailored Casino Waistcoat (Vest) -->
                 <path d="M24 162 C25 123, 44 109, 56 109 L70 144 L84 109 C96 109, 115 123, 116 162 Z" fill="url(#dvest)"/>
+                <!-- Gold Satin Lapels & Piping -->
                 <path d="M55 109 L45 119 L67 148 L70 144 Z M85 109 L95 119 L73 148 L70 144 Z" fill="#1e293b" stroke="url(#dgold)" stroke-width="1.3" stroke-linejoin="round"/>
+                <!-- Vest Gold Buttons -->
                 <circle cx="70" cy="151" r="2" fill="url(#dgold)"/>
                 <circle cx="70" cy="159" r="2" fill="url(#dgold)"/>
+
+                <!-- Slender Neck & Collarbone Shadow -->
                 <path d="M61 84 H79 V111 C74 117, 66 117, 61 111 Z" fill="url(#dsk)"/>
                 <path d="M61 85 H79 V96 C74 101, 66 101, 61 96 Z" fill="url(#dsk-shade)"/>
+                <!-- Delicate Gold Choker with Ruby Charm -->
                 <path d="M61 103 Q70 107 79 103" stroke="url(#dgold)" stroke-width="1.8" fill="none" stroke-linecap="round"/>
                 <circle cx="70" cy="106.5" r="2.3" fill="url(#druby)" stroke="#fef08a" stroke-width="0.7"/>
+
+                <!-- Satin Crimson Bow Tie -->
                 <path d="M70 114 L56 108 Q53 114 56 120 Z" fill="url(#druby)"/>
                 <path d="M70 114 L84 108 Q87 114 84 120 Z" fill="url(#druby)"/>
                 <rect x="67" y="110.5" width="6" height="7" rx="2.5" fill="#9f1239" stroke="#fda4af" stroke-width="0.6"/>
+
+                <!-- Refined Heart-Shaped Face -->
                 <path d="M45 55 C45 29, 95 29, 95 55 C95 73, 87 88, 76 93 C72 95, 68 95, 64 93 C53 88, 45 73, 45 55 Z" fill="url(#dsk)"/>
+                <!-- Soft Rosy Blush & Nose Highlight -->
                 <ellipse cx="53" cy="71" rx="6.5" ry="3.8" fill="#fb7185" opacity="0.34" filter="url(#dbl)"/>
                 <ellipse cx="87" cy="71" rx="6.5" ry="3.8" fill="#fb7185" opacity="0.34" filter="url(#dbl)"/>
                 <ellipse cx="70" cy="69" rx="1.6" ry="3" fill="#fff" opacity="0.45" filter="url(#dsoft)"/>
+
+                <!-- Dangling Gold & Diamond Earrings -->
                 <circle cx="43.5" cy="72" r="2.2" fill="url(#dgold)"/>
                 <path d="M43.5 74.5 L41.5 79 L43.5 83.5 L45.5 79 Z" fill="#e0f2fe" stroke="url(#dgold)" stroke-width="0.8"/>
                 <circle cx="96.5" cy="72" r="2.2" fill="url(#dgold)"/>
                 <path d="M96.5 74.5 L94.5 79 L96.5 83.5 L98.5 79 Z" fill="#e0f2fe" stroke="url(#dgold)" stroke-width="0.8"/>
+
+                <!-- Graceful Arched Eyebrows -->
                 <path d="M51 51.5 Q57.5 47.5 64.5 50.5" stroke="#2c150c" stroke-width="1.9" fill="none" stroke-linecap="round"/>
                 <path d="M75.5 50.5 Q82.5 47.5 89 51.5" stroke="#2c150c" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+
+                <!-- Large Expressive Eyes with Lashes & Catchlights -->
+                <!-- Left Eye -->
                 <path d="M51 59.5 Q58 53.5 65 59.5 Q58 65 51 59.5 Z" fill="#ffffff"/>
                 <circle cx="58.2" cy="59.3" r="4.1" fill="url(#dir)"/>
                 <circle cx="58.2" cy="59.3" r="1.9" fill="#090d16"/>
                 <circle cx="59.6" cy="57.7" r="1.35" fill="#ffffff"/>
                 <circle cx="56.6" cy="60.8" r="0.65" fill="#bae6fd"/>
                 <path d="M50 59.5 Q58 52.8 65.5 59.5 M50.5 59 L48 56.8 M52.5 57.2 L50.5 55" stroke="#180b06" stroke-width="2" fill="none" stroke-linecap="round"/>
+                <!-- Right Eye -->
                 <path d="M75 59.5 Q82 53.5 89 59.5 Q82 65 75 59.5 Z" fill="#ffffff"/>
                 <circle cx="81.8" cy="59.3" r="4.1" fill="url(#dir)"/>
                 <circle cx="81.8" cy="59.3" r="1.9" fill="#090d16"/>
                 <circle cx="83.2" cy="57.7" r="1.35" fill="#ffffff"/>
                 <circle cx="80.2" cy="60.8" r="0.65" fill="#bae6fd"/>
                 <path d="M74.5 59.5 Q82 52.8 90 59.5 M89.5 59 L92 56.8 M87.5 57.2 L89.5 55" stroke="#180b06" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+                <!-- Delicate Nose -->
                 <path d="M70 61 C69 66, 68 69, 69.5 71 Q71 72, 72.2 70.8" stroke="#c47d5e" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+
+                <!-- Warm Glossy Smile -->
                 <path d="M62 78.5 Q66 76 70 77.3 Q74 76 78 78.5 Q70 81.2 62 78.5 Z" fill="#be123c"/>
                 <path d="M62.8 78.8 Q70 85.8 77.2 78.8 Q70 81.2 62.8 78.8 Z" fill="#f43f5e"/>
                 <path d="M65.5 79.3 Q70 81.2 74.5 79.3" stroke="#fff1f2" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.85"/>
                 <ellipse cx="70" cy="82.4" rx="2.6" ry="0.8" fill="#ffffff" opacity="0.55"/>
+
+                <!-- Side-Swept Bangs & Face-Framing Locks -->
                 <path d="M43 58 C39 22, 101 20, 97 58 C93 43, 83 36, 72 35 C63 43, 53 49, 43 58 Z" fill="url(#dhr)"/>
                 <path d="M71 35 C81 37, 91 44, 97 58 C95 46, 88 38, 76 35 Z" fill="#3a1c11"/>
+                <!-- Silky Hair Shine Arc -->
                 <path d="M49 38 Q70 28 91 38" stroke="url(#dhr-hi)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                <!-- Soft Framing Side Strands -->
                 <path d="M44 55 C41 72, 43 90, 37 112" stroke="#28120b" stroke-width="6.5" fill="none" stroke-linecap="round"/>
                 <path d="M96 55 C99 72, 97 90, 103 112" stroke="#28120b" stroke-width="6.5" fill="none" stroke-linecap="round"/>
+
+                <!-- Gold Spade Hairpin Accent -->
                 <g transform="translate(86, 41) rotate(18)">
                   <rect x="-5" y="-1.2" width="10" height="2.4" rx="1.2" fill="url(#dgold)"/>
                   <circle cx="0" cy="0" r="2.2" fill="url(#druby)" stroke="#fef08a" stroke-width="0.6"/>
                 </g>
+
+                <!-- Sleeves, Crisp Cuffs & Graceful Dealing Hands -->
                 <path d="M28 128 C23 144, 38 156, 59 154 M112 128 C117 144, 102 156, 81 154" stroke="#0f172a" stroke-width="15" stroke-linecap="round" fill="none"/>
                 <path d="M28 128 C23 144, 38 156, 59 154 M112 128 C117 144, 102 156, 81 154" stroke="#334155" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.5"/>
+                <!-- White French Cuffs with Gold Cufflinks -->
                 <ellipse cx="59" cy="153" rx="6.5" ry="7.5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
                 <ellipse cx="81" cy="153" rx="6.5" ry="7.5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
                 <circle cx="56" cy="155" r="1.4" fill="url(#dgold)"/>
                 <circle cx="84" cy="155" r="1.4" fill="url(#dgold)"/>
+                <!-- Delicate Hands Holding Deck -->
                 <ellipse cx="62" cy="156" rx="7.2" ry="5.4" fill="url(#dsk)"/>
                 <ellipse cx="78" cy="156" rx="7.2" ry="5.4" fill="url(#dsk)"/>
               </svg>
@@ -2062,10 +2164,10 @@ body.ingame.big-table .dock {
   <div id="info"></div>
   <div id="trumpBar" class="act-strip"></div>
   <div id="contract"></div>
-  <div class="qchat-bar" id="qchatBar" aria-label="Quick table messages">
+    <div class="qchat-bar" id="qchatBar" aria-label="Quick table messages">
     <div class="qchat-btns" id="qchatBtns"></div>
   </div>
-  <div id="hand"></div>
+<div id="hand"></div>
   <div class="dock">
     <div class="mine" id="mine"></div>
     <button type="button" id="bDrawer" class="ghost drawer-btn" hidden aria-expanded="false" title="Table Themes & Quick Chat">☰</button>
@@ -2154,6 +2256,7 @@ if($("bDrawer")){
   };
 }
 
+// Auto-detect small phone display vs large display
 function applyResponsivePreset(){
   let savedBT = null;
   try{ savedBT = localStorage.getItem("italy_big_table"); }catch(e){}
@@ -2298,7 +2401,7 @@ function resText(){
   return `${tm(x.bt)} bid ${x.bv} and took ${x.bk}: ${x.made?"made it":"went down"} (${x.db>0?"+":""}${x.db}). ${tm(1-x.bt)} needed ${x.need}, took ${x.ok} (${x.dd>=0?"+":""}${x.dd}).`+(nx?" Next hand starts shortly.":"")
 }
 
-function segs(){document.querySelectorAll(".seg").forEach(x=>{x.classList.toggle("on",+x.dataset.t==target);x.disabled=!host})}
+function segs(){document.querySelectorAll(".tgt .seg").forEach(x=>{x.classList.toggle("on",+x.dataset.t==target);x.disabled=!host})}
 
 function render(){
   const mt=me%2;
@@ -2365,45 +2468,46 @@ function render(){
   row.appendChild(d)});
   h.classList.toggle("dealing",dg);panel();
 
-  const tb=$("trumpBar");if(tb){tb.innerHTML="";
-    if(trump!==null&&trumpHidden&&!trumpRevealed&&!res){
-      const hovCard = (lg && window._hovCard!=null) ? lg.find(x=>x.k===window._hovCard) : null;
-      const relLabel = {1:"Left",2:"Partner",3:"Right"};
-      const missingOthers = hovCard
-        ? [0,1,2,3].filter(p=>p!==me && !(hands[p]||[]).some(x=>x.s===hovCard.s))
-        : [];
-      const missingNames = missingOthers.map(p=>`${relLabel[(p-me+4)%4]||N(p)} (${N(p)})`);
-      if(missingNames.length>0){
-        const hint=document.createElement("span");
-        hint.style.fontSize="11px";
-        hint.style.color="#fde68a";
-        hint.textContent=`Missing ${SU[hovCard.s]}: ${missingNames.join(", ")}`;
-        tb.appendChild(hint);
-      }
-      if(me===trumpHolder&&(trumpReqBy>=0||canHolderSelfReveal(me))){
-        const lbl = trumpReqBy>=0
-          ? `Reveal Trump (Req by ${N(trumpReqBy)})`
-          : "Reveal Trump";
-        add(tb,lbl,()=>act("reveal",1));
-      } else if(canRequestReveal(me)&&trumpReqBy!==me){
-        add(tb,"Request Trump Reveal",()=>act("reqReveal",1),"ghost");
-      } else if(trumpReqBy===me){
-        const sp=document.createElement("span");sp.style.fontSize="11px";sp.style.color="#fde68a";sp.textContent="Reveal requested...";tb.appendChild(sp);
-      }
-    } else if(trump!==null&&trumpRevealed&&!res){
-      const sp=document.createElement("span");
-      sp.style.fontSize="11px";
-      sp.style.color="#86efac";
-      sp.innerHTML=`Trump revealed: ${sym(trump)}`;
-      tb.appendChild(sp);
+
+const tb=$("trumpBar");if(tb){tb.innerHTML="";
+  if(trump!==null&&trumpHidden&&!trumpRevealed&&!res){
+    const hovCard = (lg && window._hovCard!=null) ? lg.find(x=>x.k===window._hovCard) : null;
+    const relLabel = {1:"Left",2:"Partner",3:"Right"};
+    const missingOthers = hovCard
+      ? [0,1,2,3].filter(p=>p!==me && !(hands[p]||[]).some(x=>x.s===hovCard.s))
+      : [];
+    const missingNames = missingOthers.map(p=>`${relLabel[(p-me+4)%4]||N(p)} (${N(p)})`);
+    if(missingNames.length>0){
+      const hint=document.createElement("span");
+      hint.style.fontSize="11px";
+      hint.style.color="#fde68a";
+      hint.textContent=`Missing ${SU[hovCard.s]}: ${missingNames.join(", ")}`;
+      tb.appendChild(hint);
     }
-    if(trump!==null && !res && betAmount>0 && handDoubleMult===1 && userCoins>=betAmount){
-      add(tb, `Double Pot (+${betAmount} 🪙)`, ()=>act("doublePot", 1), "ghost");
+    if(me===trumpHolder&&(trumpReqBy>=0||canHolderSelfReveal(me))){
+      const lbl = trumpReqBy>=0
+        ? `Reveal Trump (Req by ${N(trumpReqBy)})`
+        : "Reveal Trump";
+      add(tb,lbl,()=>act("reveal",1));
+    } else if(canRequestReveal(me)&&trumpReqBy!==me){
+      add(tb,"Request Trump Reveal",()=>act("reqReveal",1),"ghost");
+    } else if(trumpReqBy===me){
+      const sp=document.createElement("span");sp.style.fontSize="11px";sp.style.color="#fde68a";sp.textContent="Reveal requested...";tb.appendChild(sp);
     }
+  } else if(trump!==null&&trumpRevealed&&!res){
+    const sp=document.createElement("span");
+    sp.style.fontSize="11px";
+    sp.style.color="#86efac";
+    sp.innerHTML=`Trump revealed: ${sym(trump)}`;
+    tb.appendChild(sp);
   }
-  const reqActive = isTrumpRevealRequiredNow();
-  document.body.classList.toggle("trump-red-alert", !!reqActive);
-  segs();renderBubbles();if(host)bc()
+  if(trump!==null && !res && betAmount>0 && handDoubleMult===1 && userCoins>=betAmount){
+    add(tb, `Double Pot (+${betAmount} 🪙)`, ()=>act("doublePot", 1), "ghost");
+  }
+}
+const reqActive = isTrumpRevealRequiredNow();
+document.body.classList.toggle("trump-red-alert", !!reqActive);
+segs();renderBubbles();renderTurnRings();if(host)bc()
 }
 
 function add(parent,txt,fn,cls){const b=document.createElement("button");b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;parent.appendChild(b)}
@@ -2593,6 +2697,7 @@ async function dealShow(n,shuf){
 /* ---- host-side game engine ---- */
 const wait=(p,t,bot)=>new Promise(r=>{pend={p,t,res:r,bot}});
 
+
 let revealWarnTimer = null, revealWarnCount = 0;
 function isTrumpRevealRequiredNow(){
   return trump!==null && trumpHidden && !trumpRevealed && trumpReqBy>=0 && trumpHolder>=0 && occ[trumpHolder];
@@ -2685,10 +2790,12 @@ function act(t,v){
 
 async function getBid(p,high,force){
   turn=p;info=force?`${N(p)} deals and must bid.`:`${N(p)} to bid.`;let b;
+
   if(occ[p]){pr={s:p,t:"bid",hi:high,f:force};render();b=await wait(p,"bid",()=>aiBid(hands[p],high))}
   else{render();await sleep(800);b=aiBid(hands[p],high)}
   return force&&!b?7:b
 }
+
 
 let stashResolver = null;
 function completeStashPick(cardKey){
@@ -2840,8 +2947,9 @@ async function round(){
 }
 
 function waitNext(){
-  return new Promise(r=>{const o=(scores[0]>=target||scores[1]>=target)&&scores[0]!==scores[1];
-  if(!o){nx=true;render();setTimeout(()=>{nx=false;dealer=(dealer+3)%4;r()},4500);return}
+  return new Promise(r=>{const reached=(scores[0]>=target||scores[1]>=target);const o=reached&&scores[0]!==scores[1];
+  if(!reached){nx=true;render();setTimeout(()=>{nx=false;dealer=(dealer+3)%4;r()},4500);return}
+  if(reached&&scores[0]===scores[1]){info="Tied at target! Playing sudden-death tiebreaker hand.";nx=true;render();setTimeout(()=>{nx=false;dealer=(dealer+3)%4;r()},3500);return}
   ow=scores[0]>scores[1]?0:1;pr={s:0,t:"new"};pend={p:0,t:"new",res:()=>{scores=[0,0];dealer=0;pr=null;ow=-1;collectMatchEntryBets();r()},bot:()=>1};render()})
 }
 
@@ -2858,6 +2966,7 @@ async function hostLoop(){
 }
 
 /* ---- online ---- */
+
 const QUICK_MSGS = ["Nice play!", "Good bid!", "Watch out!", "Lucky card!", "GG!"];
 let chatBubbles = ["","","",""], chatTimers = [null,null,null,null], turnSec = 0, turnIv = null;
 
@@ -2944,49 +3053,84 @@ function inviteUrl(){
   }
 }
 
+
 const ONLINE_TURN_LIMIT = 15;
-let onlineLeft = 0, onlineTimerId = null, autoPlayedKey = "";
+let onlineLeft = 0, onlineRemainingMs = 0, onlineTimerId = null, autoPlayedKey = "", onlineActiveSeat = -1;
+
+function ringMarkup(remMs, totalSec){
+  const r = 24;
+  const circ = 2 * Math.PI * r;
+  const frac = Math.max(0, Math.min(1, remMs / (totalSec * 1000)));
+  const offset = circ * (1 - frac);
+  const secs = Math.max(0, Math.ceil(remMs / 1000));
+  const warn = secs <= 5 ? " warn" : "";
+  return `<svg class="turn-ring-svg${warn}" viewBox="0 0 56 56" aria-hidden="true">
+    <circle class="turn-ring-track" cx="28" cy="28" r="${r}"></circle>
+    <circle class="turn-ring-prog" cx="28" cy="28" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"></circle>
+  </svg><span class="turn-ring-sec${warn}">${secs}s</span>`;
+}
+
+function renderTurnRings(){
+  document.querySelectorAll(".turn-ring-svg, .turn-ring-sec").forEach(el=>el.remove());
+  const active = online && started && !res && pr && pr.t === "card" && onlineRemainingMs > 0 && onlineActiveSeat >= 0;
+  if(!active) return;
+  let targetContainer = null;
+  if(onlineActiveSeat === me){
+    const mineAv = $("mine") ? $("mine").querySelector(".av") : null;
+    targetContainer = mineAv;
+  } else {
+    const v = V(onlineActiveSeat);
+    if(v >= 1 && v <= 3){
+      const sEl = $("seat" + v);
+      targetContainer = sEl ? sEl.querySelector(".av") : null;
+    }
+  }
+  if(targetContainer){
+    const wrap = document.createElement("div");
+    wrap.innerHTML = ringMarkup(onlineRemainingMs, ONLINE_TURN_LIMIT);
+    while(wrap.firstChild){
+      targetContainer.appendChild(wrap.firstChild);
+    }
+  }
+}
 
 function clearOnlineTimer(){
   if(onlineTimerId){ clearInterval(onlineTimerId); onlineTimerId = null; }
   onlineLeft = 0;
+  onlineRemainingMs = 0;
+  onlineActiveSeat = -1;
   const tb = $("tbadge");
   if(tb) tb.remove();
+  renderTurnRings();
 }
 
 function updateTimerBadge(){
   const infoEl = $("info");
-  if(!infoEl) return;
-  let tb = $("tbadge");
-  const activeOnlineCard = online && started && !res && pr && pr.t === "card" && onlineLeft > 0;
-  if(!activeOnlineCard){
+  if(infoEl){
+    const tb = $("tbadge");
     if(tb) tb.remove();
-    return;
   }
-  if(!tb){
-    tb = document.createElement("span");
-    tb.id = "tbadge";
-    tb.className = "tbadge";
-    infoEl.appendChild(tb);
-  }
-  tb.textContent = `${onlineLeft}s`;
-  tb.classList.toggle("warn", onlineLeft <= 5);
+  renderTurnRings();
 }
 
 function startOnlineTurnTimer(targetSeat, turnToken){
   clearOnlineTimer();
+  autoPlayedKey = "";
   if(!online || !started || res) return;
+  onlineActiveSeat = targetSeat;
+  onlineRemainingMs = ONLINE_TURN_LIMIT * 1000;
   onlineLeft = ONLINE_TURN_LIMIT;
   updateTimerBadge();
+  const stepMs = 100;
   onlineTimerId = setInterval(()=>{
     if(!online || !started || res || !pr || pr.t !== "card" || pr.s !== targetSeat){
       clearOnlineTimer();
       return;
     }
-    onlineLeft -= 1;
-    if(onlineLeft < 0) onlineLeft = 0;
+    onlineRemainingMs = Math.max(0, onlineRemainingMs - stepMs);
+    onlineLeft = Math.ceil(onlineRemainingMs / 1000);
     updateTimerBadge();
-    if(onlineLeft === 0){
+    if(onlineRemainingMs <= 0){
       const actKey = `${turnToken}-${targetSeat}`;
       if(autoPlayedKey === actKey) return;
       autoPlayedKey = actKey;
@@ -3008,178 +3152,37 @@ function startOnlineTurnTimer(targetSeat, turnToken){
         }
       }
     }
-  }, 1000);
+  }, stepMs);
 }
 
 const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ});
 function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).catch(()=>{})}catch(e){}},100)}
-function apply(S){
-  if(online && !host && room && room.myId) myPeer = room.myId;
-  const a=x=>Array.isArray(x)?x:[];
-  if(typeof S.btAmt==="number" && S.btAmt!==betAmount){betAmount=S.btAmt;updateWalletUI();}
-  if(typeof S.tPot==="number")tablePot=S.tPot;
-  if(typeof S.hMult==="number")handDoubleMult=S.hMult;
-  if(S.go===1 && !matchBetPaid && betAmount>0 && userCoins>=betAmount){userCoins-=betAmount;saveWallet();matchBetPaid=true;}
-  hands=a(S.h).map(h=>a(h).map(k=>dec(+k)));while(hands.length<4)hands.push([]);
-  playedCards=a(S.pc).map(Number);trump=S.tr==null?null:+S.tr;trumpHidden=!!S.thid;trumpRevealed=S.trev==null?!trumpHidden:!!S.trev;trumpReqBy=S.treq==null?-1:+S.treq;trumpHolder=S.thld==null?-1:+S.thld;trumpStashed=!!S.tst;trumpStashOwner=S.tso==null?-1:+S.tso;trumpStashCard=(trumpStashed&&S.tsh!=null&&+S.tsh>=0&&me===trumpStashOwner)?dec(+S.tsh):null;if(me!==trumpHolder)trumpCardKey=null;bidder=+S.bd||0;bidVal=+S.bv||0;bidTeam=S.bt==null?-1:+S.bt;tw=a(S.tw).map(Number);tp=a(S.tp).map(Number);while(tp.length<4)tp.push(0);scores=a(S.sc).map(Number);dealer=+S.dl||0;
-  cur=a(S.c).map(k=>k<0?null:dec(+k));status=a(S.st).map(String);turn=S.tn==null?-1:+S.tn;info=safe(S.inf);contract=safe(S.ct);pr=S.pr||null;led=S.ld==null?null:+S.ld;
-  nm=a(S.nm).map(n=>String(n).slice(0,12));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;occ=a(S.pl);
-  const i=occ.indexOf(myPeer);if(i>=0)me=i;render();
-  if(!host && online && started && !res && pr && pr.t==="card"){
-    const tok = `${pr.s}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}`;
-    if(!onlineTimerId) startOnlineTurnTimer(pr.s, tok);
-  } else if(!host) {
-    clearOnlineTimer();
-  }
+function apply(S){const a=x=>Array.isArray(x)?x:[];
+const prevMult=handDoubleMult;
+if(online && !host && room && room.myId)myPeer=room.myId;
+occ=a(S.pl);
+const i=occ.indexOf(myPeer);if(i>=0)me=i;
+if(typeof S.btAmt==="number" && S.btAmt!==betAmount){betAmount=S.btAmt;updateWalletUI();}
+if(typeof S.tPot==="number")tablePot=S.tPot;
+if(typeof S.hMult==="number")handDoubleMult=S.hMult;
+if(S.go===1 && !matchBetPaid && betAmount>0 && userCoins>=betAmount){userCoins-=betAmount;saveWallet();matchBetPaid=true;}
+hands=a(S.h).map(h=>a(h).map(k=>dec(+k)));while(hands.length<4)hands.push([]);
+playedCards=a(S.pc).map(Number);trump=S.tr==null?null:+S.tr;trumpHidden=!!S.thid;trumpRevealed=S.trev==null?!trumpHidden:!!S.trev;trumpReqBy=S.treq==null?-1:+S.treq;trumpHolder=S.thld==null?-1:+S.thld;trumpStashed=!!S.tst;trumpStashOwner=S.tso==null?-1:+S.tso;trumpStashCard=(trumpStashed&&S.tsh!=null&&+S.tsh>=0&&me===trumpStashOwner)?dec(+S.tsh):null;if(me!==trumpHolder)trumpCardKey=null;bidder=+S.bd||0;bidVal=+S.bv||0;bidTeam=S.bt==null?-1:+S.bt;tw=a(S.tw).map(Number);tp=a(S.tp).map(Number);while(tp.length<4)tp.push(0);scores=a(S.sc).map(Number);dealer=+S.dl||0;
+cur=a(S.c).map(k=>k<0?null:dec(+k));status=a(S.st).map(String);turn=S.tn==null?-1:+S.tn;info=safe(S.inf);contract=safe(S.ct);pr=S.pr||null;led=S.ld==null?null:+S.ld;
+nm=a(S.nm).map(n=>String(n).slice(0,12));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;
+if(!host && typeof S.hMult==="number" && S.hMult===2 && prevMult===1 && betAmount>0 && userCoins>=betAmount){userCoins-=betAmount;saveWallet();}
+render();
+if(!host && online && started && !res && pr && pr.t==="card"){
+  const tok = `${pr.s}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}`;
+  if(!onlineTimerId) startOnlineTurnTimer(pr.s, tok);
+} else if(!host) {
+  clearOnlineTimer();
+}
 }
 const nick=()=>String($("nick").value||"").replace(/[^\p{L}\p{N} _.-]/gu,"").trim().slice(0,12);
 const msg=t=>{$("lmsg").innerHTML=t};
-
-function makePeerRoom(roomName, asHost){
-  return new Promise((resolve, reject)=>{
-    if(typeof Peer === "undefined"){
-      return reject(new Error("PeerJS library failed to load"));
-    }
-    const cleanSlug = String(roomName).toLowerCase().replace(/[^a-z0-9-]/g, "");
-    const hostPeerId = "italy-v4-" + cleanSlug;
-    const myPeerId = asHost
-      ? hostPeerId
-      : "italy-v4-" + cleanSlug + "-" + Math.random().toString(36).slice(2, 7);
-
-    const peer = new Peer(myPeerId, { debug: 0 });
-    const handlers = {};
-    const peerListeners = [];
-    const conns = new Map();
-    const peersMeta = new Map();
-    peersMeta.set(myPeerId, { peer: myPeerId, isMe: true, sameTab: true });
-
-    const fire = (ev, payload)=>{
-      (handlers[ev] || []).forEach(fn=>{
-        try{ fn(payload); }catch(err){ console.error(err); }
-      });
-    };
-    const firePeers = (change)=>{
-      peerListeners.forEach(fn=>{
-        try{ fn(change); }catch(err){ console.error(err); }
-      });
-    };
-
-    const attachConn = (conn)=>{
-      conns.set(conn.peer, conn);
-      if(!peersMeta.has(conn.peer)){
-        peersMeta.set(conn.peer, { peer: conn.peer, isMe: false, sameTab: false });
-      }
-      conn.on("open", ()=>{
-        firePeers({ joined: [{ peer: conn.peer }], left: [] });
-        if(asHost && started){
-          try{ conn.send({ ev: "st", data: snap() }); }catch(e){}
-        }
-      });
-      conn.on("data", (msg)=>{
-        if(!msg || !msg.ev) return;
-        fire(msg.ev, { peer: conn.peer, data: msg.data });
-      });
-      const cleanup = ()=>{
-        if(conns.has(conn.peer)){
-          conns.delete(conn.peer);
-          peersMeta.delete(conn.peer);
-          firePeers({ joined: [], left: [{ peer: conn.peer }] });
-        }
-      };
-      conn.on("close", cleanup);
-      conn.on("error", cleanup);
-    };
-
-    const api = {
-      myId: myPeerId,
-      on(ev, fn){
-        if(!handlers[ev]) handlers[ev] = [];
-        handlers[ev].push(fn);
-      },
-      onPeers(fn){
-        peerListeners.push(fn);
-      },
-      peers(){
-        return [...peersMeta.values()];
-      },
-      async emit(ev, data){
-        const packet = { ev, data };
-        if(asHost){
-          conns.forEach(conn=>{
-            if(conn.open){
-              try{ conn.send(packet); }catch(e){}
-            }
-          });
-        } else {
-          const hostConn = conns.get(hostPeerId);
-          if(hostConn && hostConn.open){
-            hostConn.send(packet);
-          }
-        }
-      }
-    };
-
-    let settled = false;
-    const timer = setTimeout(()=>{
-      if(!settled){
-        settled = true;
-        reject(new Error("Connection timeout"));
-      }
-    }, 10000);
-
-    peer.on("open", ()=>{
-      peer.on("connection", (conn)=>{
-        attachConn(conn);
-      });
-      if(!asHost){
-        const conn = peer.connect(hostPeerId, { reliable: true });
-        attachConn(conn);
-        conn.on("open", ()=>{
-          if(!settled){
-            settled = true;
-            clearTimeout(timer);
-            resolve(api);
-          }
-        });
-        conn.on("error", (err)=>{
-          if(!settled){
-            settled = true;
-            clearTimeout(timer);
-            reject(err);
-          }
-        });
-      } else if(!settled){
-        settled = true;
-        clearTimeout(timer);
-        resolve(api);
-      }
-    });
-
-    peer.on("error", (err)=>{
-      if(!settled){
-        settled = true;
-        clearTimeout(timer);
-        reject(err);
-      }
-    });
-  });
-}
-
-async function rtm(asHost = true){
-  try{
-    if(window.claude && typeof claude.use==="function"){
-      const r = await claude.use("room");
-      if(r) return r;
-    }
-  }catch(e){}
-  return {
-    async join(roomName){
-      return await makePeerRoom(roomName, asHost);
-    }
-  };
-}
-
-const NOROOM="Online multiplayer room could not be initialized. Check your internet connection or try again.";
+async function rtm(){try{if(window.claude && typeof claude.use==="function"){return await claude.use("room")}return null}catch(e){return null}}
+const NOROOM="Online multiplayer room requires a hosted room environment. In Chrome locally, you can play directly against the computer using <b>Play vs computer</b>.";
 function showGame(){$("lobby").hidden=true;$("game").hidden=false;started=true;document.body.classList.add("ingame");initQuickChat();renderBubbles()}
 function lobbyHost(){if(started)return;const lab=["You (host)","Opponent","Partner","Opponent"];
 const rows=[0,2,1,3].map(i=>`<div class="seatrow"><span>${lab[i]}</span><b>${occ[i]?N(i):"computer (bot)"}</b></div>`).join("");const n=occ.filter(Boolean).length;
@@ -3193,47 +3196,31 @@ nm[s]=String(name||"Friend").replace(/[^\p{L}\p{N} _.-]/gu,"").trim().slice(0,12
 function drop(i){occ[i]=null;nm[i]=BOT[i];if(pend&&pend.p==i&&pend.t!="new"){const r=pend;pend=null;pr=null;r.res(r.bot())}lobbyHost();bc()}
 
 $("bSolo").onclick=()=>{if(betAmount>userCoins){msg("Not enough coins! Lower your bet or claim free coins.");return;}host=true;online=false;me=0;occ=["me",null,null,null];nm=[nick()||"You","West","North","East"];collectMatchEntryBets();showGame();hostLoop()};
-$("bHost").onclick=async()=>{
-  if(betAmount>userCoins){msg("Not enough coins! Lower your bet or claim free coins.");return;}
-  msg("Connecting to the online room… this can take up to 10 seconds.");
-  const rt=await rtm(true);if(!rt)return msg(NOROOM);
-  code=(Math.random().toString(36)+"0000").slice(2,6);
-  try{room=await rt.join("tarneeb-"+code)}catch(e){return msg("Couldn’t open an online table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
-  online=true;host=true;me=0;myPeer=room.myId||"host";occ=[myPeer,null,null,null];nm=[nick()||"Host",BOT[1],BOT[2],BOT[3]];
-  room.on("jn",m=>{if(host)seatPeer(m.peer,m.data&&m.data.n)});
-  room.on("mv",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0){if(!handleTrumpAction(s,d.t,d.v))onMove(s,d.t,d.v)}});
-  room.on("ch",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0&&d.m){const txt=String(d.m).slice(0,32);showBubble(s,txt);try{room.emit("ch",{s,m:txt}).catch(()=>{})}catch(e){}}});
-  room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)drop(i)});if(ch.joined.length)bc()});
-  document.querySelector(".join").hidden=true;$("bSolo").hidden=true;$("bHost").hidden=true;$("bStart").hidden=false;lobbyHost()
-};
+$("bHost").onclick=async()=>{msg("Connecting to the online room… this can take up to 10 seconds.");const rt=await rtm();if(!rt)return msg(NOROOM);
+code=(Math.random().toString(36)+"0000").slice(2,6);
+try{room=await rt.join("tarneeb-"+code)}catch(e){return msg("Couldn’t open an online table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
+online=true;host=true;me=0;occ=["host",null,null,null];nm=[nick()||"Host",BOT[1],BOT[2],BOT[3]];
+room.on("jn",m=>{if(host)seatPeer(m.peer,m.data&&m.data.n)});
+room.on("mv",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0){if(!handleTrumpAction(s,d.t,d.v))onMove(s,d.t,d.v)}});
+room.on("ch",m=>{const s=occ.indexOf(m.peer),d=m.data||{};if(s>0&&d.m){const txt=String(d.m).slice(0,32);showBubble(s,txt);try{room.emit("ch",{s,m:txt}).catch(()=>{})}catch(e){}}});
+room.onPeers(ch=>{ch.left.forEach(pe=>{const i=occ.indexOf(pe.peer);if(i>0)drop(i)});if(ch.joined.length)bc()});
+document.querySelector(".join").hidden=true;$("bSolo").hidden=true;$("bHost").hidden=true;$("bStart").hidden=false;lobbyHost()};
 $("bStart").onclick=()=>{collectMatchEntryBets();showGame();hostLoop()};
-$("bJoin").onclick=async()=>{
-  const c=$("code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");if(c.length<3)return msg("Enter the table code first.");
-  msg("Connecting to the online room… this can take up to 10 seconds.");
-  const rt=await rtm(false);if(!rt)return msg(NOROOM);
-  try{room=await rt.join("tarneeb-"+c)}catch(e){return msg("Couldn’t join that table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
-  online=true;host=false;myPeer=room.myId||null;msg("Looking for the table…");
-  room.on("st",m=>{
-    if(hostPeer&&m.peer!==hostPeer)return;const S=m.data;if(!S||!S.go)return;hostPeer=m.peer;lastSt=Date.now();
-    myPeer=room.myId||((room.peers().find(p=>p.isMe)||{}).peer);
-    if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){if(!started)msg("Connected. Waiting for a seat. The table may be full.");return}
-    if(S.go==2){matchBetPaid=false;matchPayoutDone=false;msg(`You’re seated. Table stake: ${(S.btAmt||0)>0?(S.btAmt+" 🪙"):"Free"}. Waiting for host… ${S.pl.filter(Boolean).length}/4 joined`);return}
-    if(!started)showGame();try{apply(S)}catch(e){}
-  });
-  room.on("ch",m=>{const d=m.data||{};if(d.m&&typeof d.s==="number"){const senderIdx=d.s;if(senderIdx!==me)showBubble(senderIdx,String(d.m).slice(0,32));}});
-  const jn=()=>room.emit("jn",{n:nick()||"Friend"}).catch(()=>{});jn();
-  setInterval(()=>{if(!started)jn()},1500);
-  setInterval(()=>{if(started&&Date.now()-lastSt>9000)$("info").textContent="Lost connection to the host."},3000)
-};
+$("bJoin").onclick=async()=>{const c=$("code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");if(c.length<3)return msg("Enter the table code first.");msg("Connecting to the online room… this can take up to 10 seconds.");
+const rt=await rtm();if(!rt)return msg(NOROOM);
+try{room=await rt.join("tarneeb-"+c)}catch(e){return msg("Couldn’t join that table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
+online=true;host=false;msg("Looking for the table…");
+room.on("st",m=>{if(hostPeer&&m.peer!==hostPeer)return;const S=m.data;if(!S||!S.go)return;hostPeer=m.peer;lastSt=Date.now();
+myPeer=(room.peers().find(p=>p.isMe&&p.sameTab)||{}).peer;
+if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){if(!started)msg("Connected. Waiting for a seat. The table may be full.");return}
+if(S.go==2){matchBetPaid=false;matchPayoutDone=false;msg(`You’re seated. Table stake: ${betAmount>0?betAmount+" 🪙":"Free"}. Waiting for host… ${S.pl.filter(Boolean).length}/4 joined`);return}if(!started)showGame();try{apply(S)}catch(e){}});
+room.on("ch",m=>{const d=m.data||{};if(d.m&&typeof d.s==="number"){const senderIdx=d.s;if(senderIdx!==me)showBubble(senderIdx,String(d.m).slice(0,32));}});
+const jn=()=>room.emit("jn",{n:nick()||"Friend"}).catch(()=>{});jn();
+setInterval(()=>{if(!started)jn()},1500);
+setInterval(()=>{if(started&&Date.now()-lastSt>9000)$("info").textContent="Lost connection to the host."},3000)};
 document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{if(!host)return;target=+b.dataset.t;segs();if(started)render()});
 setInterval(()=>{if(host&&online&&started)bc()},3000);
 segs();
-
-// Auto-fill table code from ?table=XXXX query string if present
-try{
-  const qp = new URLSearchParams(location.search).get("table");
-  if(qp && $("code")) $("code").value = qp.trim().toUpperCase().slice(0, 6);
-}catch(e){}
 </script>
 </body>
 </html>
