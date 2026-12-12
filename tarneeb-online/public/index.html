@@ -2796,6 +2796,7 @@ function triggerTrumpReveal(byWho){
 
 function isMissingLedSuit(p){
   if(p<0||p>3||led===null)return false;
+  if(cur[p]||turn!==p)return false;
   return !(hands[p]||[]).some(c=>c.s===led);
 }
 function canHolderSelfReveal(p){
