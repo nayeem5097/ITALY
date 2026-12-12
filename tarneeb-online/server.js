@@ -711,30 +711,6 @@ body.ingame { overflow: hidden; height: 100dvh; }
 .av svg { width: 100%; height: 100%; border-radius: 50%; }
 .av.us { --c: var(--us); }
 .av.th { --c: var(--them); }
-
-/* Circular 15-second online turn timer around the active player's avatar */
-.av .turn-ring {
-  position: absolute;
-  inset: -6px;
-  z-index: 2;
-  border-radius: 50%;
-  background: conic-gradient(#f5b942 calc(var(--turn-progress, 100) * 1%), rgba(148,163,184,.18) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  filter: drop-shadow(0 0 4px rgba(245,185,66,.65));
-  pointer-events: none;
-}
-.av .turn-seconds {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 3;
-  color: #fff7d6;
-  font: 800 10px/1 'Plus Jakarta Sans', sans-serif;
-  text-shadow: 0 1px 4px #000;
-  pointer-events: none;
-}
 .av.on {
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2), 0 0 20px 6px var(--c);
 }
@@ -1875,7 +1851,7 @@ body.ingame.big-table .dock {
     <div class="helpbox">
       <ul>
         <li>Switch between 4 advance card tables (Emerald, Sapphire, Crimson Velvet, Obsidian Gold) anytime from the table selector bar, and enjoy responsive scaling on phone screens.</li>
-        <li>In online play, a circular 15-second countdown appears around the active player’s avatar; if time runs out, a legal card is played automatically.</li>
+        <li>In online play, each card turn has a 15-second timer; if no card is played in time, a legal card is played automatically.</li>
         <li>Choose at the top whether the match is played to 31 or 41 points. Hands follow one another automatically until a team reaches the target.</li>
         <li>You and North are a team. West and East are the other team.</li>
         <li>Online: one player creates a table and shares the code; friends join with it. Empty seats are played by the computer, and a friend who leaves is replaced by the computer.</li>
@@ -2314,7 +2290,7 @@ const symL=s=>`<span style="color:${s%2?"#fb7185":"#fff"}">${SU[s]}</span>`;
 
 function seatHTML(p,v){
   const n=Math.min(hands[p].length,9);let fan="";for(let i=0;i<n;i++)fan+=`<i style="transform:rotate(${(i-(n-1)/2)*8}deg)"></i>`;
-  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}" data-seat="${p}">${AV}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[p])}</div><div class="bdg"><b>${tp[p]}</b>${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
+  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}">${AV}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[p])}</div><div class="bdg"><b>${tp[p]}</b>${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
 }
 
 function resText(){
@@ -2361,8 +2337,7 @@ function render(){
   }
   $("contract").innerHTML=contract+(bidTeam>=0?` · Defenders need <b>${Math.min(5,13-bidVal)}</b><br>Tricks this hand: Us <b>${tw[mt]}</b> · Them <b>${tw[1-mt]}</b>`:"");
   for(let v=1;v<4;v++){const p=P(v),e=$("seat"+v);e.className="seat "+["","s-l","s-t","s-r"][v];e.innerHTML=seatHTML(p,v)}
-  updateTurnRing();
-  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}" data-seat="${me}">${AV}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">You</div>`;
+  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}">${AV}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">You</div>`;
   $("mest").innerHTML=(bidder==me&&bidTeam>=0&&trump!==null?`${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">${symL(trump)} (Hidden)</span> ${bidVal}`:`${symL(trump)} ${bidVal}`} · `:"")+esc(status[me]);$("mytr").textContent=tp[me];
   for(let v=0;v<4;v++){const p=P(v),sl=$("slot"+v),k=cur[p]?String(cur[p].k):"";
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
@@ -2975,35 +2950,34 @@ let onlineLeft = 0, onlineTimerId = null, autoPlayedKey = "";
 function clearOnlineTimer(){
   if(onlineTimerId){ clearInterval(onlineTimerId); onlineTimerId = null; }
   onlineLeft = 0;
-  document.querySelectorAll(".turn-ring, .turn-seconds").forEach(el=>el.remove());
-}
-
-function updateTurnRing(){
-  document.querySelectorAll(".turn-ring, .turn-seconds").forEach(el=>el.remove());
-  if(!online || !started || res || !pr || pr.t !== "card" || onlineLeft <= 0) return;
-  const avatar = document.querySelector(`.av[data-seat="${pr.s}"]`);
-  if(!avatar) return;
-  const progress = Math.max(0, Math.min(100, (onlineLeft / ONLINE_TURN_LIMIT) * 100));
-  avatar.style.setProperty("--turn-progress", progress);
-  const ring = document.createElement("span");
-  ring.className = "turn-ring";
-  avatar.appendChild(ring);
-  const seconds = document.createElement("span");
-  seconds.className = "turn-seconds";
-  seconds.textContent = `${onlineLeft}`;
-  avatar.appendChild(seconds);
+  const tb = $("tbadge");
+  if(tb) tb.remove();
 }
 
 function updateTimerBadge(){
-  // Kept as a compatibility hook; the countdown is now shown around the active avatar.
-  updateTurnRing();
+  const infoEl = $("info");
+  if(!infoEl) return;
+  let tb = $("tbadge");
+  const activeOnlineCard = online && started && !res && pr && pr.t === "card" && onlineLeft > 0;
+  if(!activeOnlineCard){
+    if(tb) tb.remove();
+    return;
+  }
+  if(!tb){
+    tb = document.createElement("span");
+    tb.id = "tbadge";
+    tb.className = "tbadge";
+    infoEl.appendChild(tb);
+  }
+  tb.textContent = `${onlineLeft}s`;
+  tb.classList.toggle("warn", onlineLeft <= 5);
 }
 
 function startOnlineTurnTimer(targetSeat, turnToken){
   clearOnlineTimer();
   if(!online || !started || res) return;
   onlineLeft = ONLINE_TURN_LIMIT;
-  updateTurnRing();
+  updateTimerBadge();
   onlineTimerId = setInterval(()=>{
     if(!online || !started || res || !pr || pr.t !== "card" || pr.s !== targetSeat){
       clearOnlineTimer();
@@ -3011,7 +2985,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
     }
     onlineLeft -= 1;
     if(onlineLeft < 0) onlineLeft = 0;
-    updateTurnRing();
+    updateTimerBadge();
     if(onlineLeft === 0){
       const actKey = `${turnToken}-${targetSeat}`;
       if(autoPlayedKey === actKey) return;
@@ -3036,6 +3010,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
     }
   }, 1000);
 }
+
 const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ});
 function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).catch(()=>{})}catch(e){}},100)}
 function apply(S){
