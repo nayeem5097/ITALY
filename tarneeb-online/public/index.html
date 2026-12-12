@@ -1897,6 +1897,27 @@ body.ingame.big-table .dock {
   color: #ffe4e6;
 }
 
+
+/* ---- Multiplayer & Mode Badge Styling ---- */
+.mp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 700 10.5px/1.2 'Plus Jakarta Sans', sans-serif;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+  margin-left: 6px;
+}
+.mp-subnote {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--mut);
+  line-height: 1.4;
+}
+
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -1966,6 +1987,8 @@ body.ingame.big-table .dock {
     <button id="bJoin" class="ghost">Join</button>
   </div>
   <div id="lmsg" role="status"></div>
+  <div class="mp-subnote">Multiplayer works across tabs/windows on the same browser (via BroadcastChannel) and supports hosted room rooms when available; empty seats are played by bots.</div>
+
   <div class="btns" style="margin-top:12px">
     <button id="bStart" hidden>Start game</button>
   </div>
@@ -3221,6 +3244,294 @@ setInterval(()=>{if(started&&Date.now()-lastSt>9000)$("info").textContent="Lost 
 document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{if(!host)return;target=+b.dataset.t;segs();if(started)render()});
 setInterval(()=>{if(host&&online&&started)bc()},3000);
 segs();
+
+/* ---- Enhanced Multi-Tab & Hosted Room Multiplayer Transport ---- */
+(function(){
+  const CHANNEL_PREFIX = "italy_mp_table_v1_";
+  let bcChannel = null;
+  let mpClientId = "";
+  let mpJoinedCode = "";
+  let mpHostHeartbeat = null;
+  let mpJoinLoop = null;
+  let mpConnCheck = null;
+  let mpKnownPeers = new Set();
+
+  function getClientId(){
+    if(mpClientId) return mpClientId;
+    try{
+      let id = sessionStorage.getItem("italy_mp_cid");
+      if(!id){
+        id = "p_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+        sessionStorage.setItem("italy_mp_cid", id);
+      }
+      mpClientId = id;
+    }catch(e){
+      mpClientId = "p_" + Math.random().toString(36).slice(2, 10);
+    }
+    return mpClientId;
+  }
+
+  function closeChannel(){
+    if(mpChannelIsOpen()){
+      try{ bcChannel.close(); }catch(e){}
+    }
+    bcChannel = null;
+    if(mpHostHeartbeat){ clearInterval(mpHostHeartbeat); mpHostHeartbeat = null; }
+    if(mpJoinLoop){ clearInterval(mpJoinLoop); mpJoinLoop = null; }
+    if(mpConnCheck){ clearInterval(mpConnCheck); mpConnCheck = null; }
+    mpKnownPeers.clear();
+  }
+
+  function mpChannelIsOpen(){
+    return typeof BroadcastChannel !== "undefined" && !!bcChannel;
+  }
+
+  function attachLocalTransport(tableCode, role){
+    closeChannel();
+    if(typeof BroadcastChannel === "undefined") return false;
+    mpJoinedCode = String(tableCode || "").toLowerCase();
+    const cid = getClientId();
+    bcChannel = new BroadcastChannel(CHANNEL_PREFIX + mpJoinedCode);
+
+    const origEmit = (room && typeof room.emit === "function") ? room.emit.bind(room) : null;
+    const listeners = { st: [], jn: [], mv: [], ch: [], peers: [] };
+
+    const bridge = {
+      myId: cid,
+      peers(){
+        const list = [{ peer: cid, isMe: true, sameTab: true }];
+        mpKnownPeers.forEach(p => {
+          if(p !== cid) list.push({ peer: p, isMe: false, sameTab: true });
+        });
+        return list;
+      },
+      async emit(ev, payload){
+        const msgObj = { ev, from: cid, data: payload, ts: Date.now() };
+        try{
+          if(bcChannel) bcChannel.postMessage(msgObj);
+        }catch(e){}
+        if(origEmit){
+          try{ await origEmit(ev, payload); }catch(e){}
+        }
+      },
+      on(ev, fn){
+        if(!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+      },
+      onPeers(fn){
+        listeners.peers.push(fn);
+      }
+    };
+
+    bcChannel.onmessage = (event)=>{
+      const m = event && event.data;
+      if(!m || !m.ev || m.from === cid) return;
+      const hadPeer = mpKnownPeers.has(m.from);
+      if(!hadPeer){
+        mpKnownPeers.add(m.from);
+        (listeners.peers || []).forEach(fn=>{
+          try{ fn({ joined: [{ peer: m.from }], left: [] }); }catch(e){}
+        });
+      }
+      if(m.ev === "jn" && host){
+        seatPeer(m.from, m.data && m.data.n);
+      } else if(m.ev === "mv" && host){
+        const s = occ.indexOf(m.from);
+        const d = m.data || {};
+        if(s > 0){
+          if(!handleTrumpAction(s, d.t, d.v)) onMove(s, d.t, d.v);
+        }
+      } else if(m.ev === "ch"){
+        const d = m.data || {};
+        if(d.m){
+          const senderIdx = (typeof d.s === "number") ? d.s : occ.indexOf(m.from);
+          if(senderIdx >= 0 && senderIdx !== me){
+            showBubble(senderIdx, String(d.m).slice(0, 32));
+          }
+          if(host && senderIdx > 0){
+            try{ bcChannel.postMessage({ ev: "ch", from: cid, data: { s: senderIdx, m: String(d.m).slice(0, 32) }, ts: Date.now() }); }catch(e){}
+          }
+        }
+      } else if(m.ev === "st" && !host){
+        if(hostPeer && m.from !== hostPeer) return;
+        const S = m.data;
+        if(!S || !S.go) return;
+        hostPeer = m.from;
+        lastSt = Date.now();
+        myPeer = cid;
+        if(!Array.isArray(S.pl) || S.pl.indexOf(cid) < 0){
+          if(!started) msg("Connected. Waiting for a seat. The table may be full.");
+          return;
+        }
+        if(S.go == 2){
+          matchBetPaid = false;
+          matchPayoutDone = false;
+          const stakeVal = typeof S.btAmt === "number" ? S.btAmt : betAmount;
+          msg(`You’re seated. Table stake: ${stakeVal > 0 ? stakeVal + " 🪙" : "Free"}. Waiting for host… ${S.pl.filter(Boolean).length}/4 joined`);
+          return;
+        }
+        if(!started) showGame();
+        try{ apply(S); }catch(e){}
+      } else if(m.ev === "bye" && !host && m.from === hostPeer){
+        if(started) $("info").textContent = "Host closed or left the table.";
+        else msg("Host closed the table.");
+      }
+    };
+
+    room = bridge;
+    if(role === "host"){
+      mpHostHeartbeat = setInterval(()=>{
+        if(online && host && room){
+          try{ bcChannel.postMessage({ ev: "st", from: cid, data: snap(), ts: Date.now() }); }catch(e){}
+        }
+      }, 1400);
+    }
+    return true;
+  }
+
+  // Override bc() so host broadcasts both via room.emit and BroadcastChannel reliably
+  const origBc = window.bc;
+  window.bc = function(){
+    if(!online || !host || !room) return;
+    if(typeof origBc === "function") origBc();
+    if(bcChannel){
+      try{
+        bcChannel.postMessage({ ev: "st", from: getClientId(), data: snap(), ts: Date.now() });
+      }catch(e){}
+    }
+  };
+
+  window.addEventListener("beforeunload", ()=>{
+    if(bcChannel){
+      try{
+        bcChannel.postMessage({ ev: "bye", from: getClientId(), data: {}, ts: Date.now() });
+        bcChannel.close();
+      }catch(e){}
+    }
+  });
+
+  // Wire Create Table & Join buttons so BroadcastChannel works immediately even without claude.use("room")
+  const bHostEl = $("bHost");
+  if(bHostEl){
+    bHostEl.onclick = async ()=>{
+      if(betAmount > userCoins){
+        msg("Not enough coins! Lower your bet or claim free coins.");
+        return;
+      }
+      msg("Opening multiplayer table…");
+      const rt = await rtm();
+      code = (Math.random().toString(36) + "0000").slice(2, 6);
+      if(rt){
+        try{ room = await rt.join("tarneeb-" + code); }catch(e){ room = null; }
+      }
+      const okLocal = attachLocalTransport(code, "host");
+      if(!room && !okLocal){
+        return msg(NOROOM);
+      }
+      online = true;
+      host = true;
+      me = 0;
+      const cid = getClientId();
+      occ = [cid, null, null, null];
+      nm = [nick() || "Host", BOT[1], BOT[2], BOT[3]];
+      if(room && typeof room.on === "function"){
+        room.on("jn", m=>{ if(host && m && m.peer) seatPeer(m.peer, m.data && m.data.n); });
+        room.on("mv", m=>{
+          const s = occ.indexOf(m.peer), d = m.data || {};
+          if(s > 0){ if(!handleTrumpAction(s, d.t, d.v)) onMove(s, d.t, d.v); }
+        });
+        room.on("ch", m=>{
+          const s = occ.indexOf(m.peer), d = m.data || {};
+          if(s > 0 && d.m){
+            const txt = String(d.m).slice(0, 32);
+            showBubble(s, txt);
+            try{ room.emit("ch", { s, m: txt }).catch(()=>{}); }catch(e){}
+          }
+        });
+      }
+      if(room && typeof room.onPeers === "function"){
+        room.onPeers(ch=>{
+          (ch.left || []).forEach(pe=>{ const i = occ.indexOf(pe.peer); if(i > 0) drop(i); });
+          if(ch.joined && ch.joined.length) bc();
+        });
+      }
+      document.querySelector(".join").hidden = true;
+      $("bSolo").hidden = true;
+      $("bHost").hidden = true;
+      $("bStart").hidden = false;
+      lobbyHost();
+      bc();
+    };
+  }
+
+  const bJoinEl = $("bJoin");
+  if(bJoinEl){
+    bJoinEl.onclick = async ()=>{
+      const c = ($("code").value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+      if(c.length < 3) return msg("Enter the table code first.");
+      msg("Connecting to multiplayer table…");
+      const rt = await rtm();
+      if(rt){
+        try{ room = await rt.join("tarneeb-" + c); }catch(e){ room = null; }
+      }
+      const okLocal = attachLocalTransport(c, "guest");
+      if(!room && !okLocal){
+        return msg(NOROOM);
+      }
+      online = true;
+      host = false;
+      myPeer = getClientId();
+      msg("Looking for the table…");
+      if(room && typeof room.on === "function"){
+        room.on("st", m=>{
+          if(hostPeer && m.peer !== hostPeer) return;
+          const S = m.data;
+          if(!S || !S.go) return;
+          hostPeer = m.peer;
+          lastSt = Date.now();
+          myPeer = (room.peers().find(p=>p.isMe && p.sameTab) || {}).peer || getClientId();
+          if(!Array.isArray(S.pl) || S.pl.indexOf(myPeer) < 0){
+            if(!started) msg("Connected. Waiting for a seat. The table may be full.");
+            return;
+          }
+          if(S.go == 2){
+            matchBetPaid = false;
+            matchPayoutDone = false;
+            msg(`You’re seated. Table stake: ${betAmount > 0 ? betAmount + " 🪙" : "Free"}. Waiting for host… ${S.pl.filter(Boolean).length}/4 joined`);
+            return;
+          }
+          if(!started) showGame();
+          try{ apply(S); }catch(e){}
+        });
+        room.on("ch", m=>{
+          const d = m.data || {};
+          if(d.m && typeof d.s === "number"){
+            const senderIdx = d.s;
+            if(senderIdx !== me) showBubble(senderIdx, String(d.m).slice(0, 32));
+          }
+        });
+      }
+      const jn = ()=>room.emit("jn", { n: nick() || "Friend" }).catch(()=>{});
+      jn();
+      mpJoinLoop = setInterval(()=>{ if(!started) jn(); }, 1500);
+      mpConnCheck = setInterval(()=>{
+        if(started && lastSt > 0 && Date.now() - lastSt > 9000){
+          $("info").textContent = "Lost connection to the host.";
+        }
+      }, 3000);
+    };
+  }
+
+  // Auto-fill table code from ?table=XXXX URL parameter if present
+  try{
+    const params = new URLSearchParams(location.search);
+    const tParam = (params.get("table") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if(tParam && $("code")){
+      $("code").value = tParam.slice(0, 6);
+    }
+  }catch(e){}
+})();
+
 </script>
 </body>
 </html>
