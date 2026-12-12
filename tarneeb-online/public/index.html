@@ -3232,9 +3232,9 @@ $("bStart").onclick=()=>{
   collectMatchEntryBets();
   showGame();
   if(online && host){
-    bc();
-    setTimeout(()=>{ try{ bc(); }catch(e){} }, 120);
-    setTimeout(()=>{ try{ bc(); }catch(e){} }, 400);
+    [0, 120, 350, 750, 1400, 2400].forEach(d=>{
+      setTimeout(()=>{ try{ if(typeof window.bc==="function") window.bc(); }catch(e){} }, d);
+    });
   }
   hostLoop();
 };
@@ -3551,6 +3551,8 @@ segs();
   document.head.appendChild(peerScript);
 
   let activePeerPushFn = null;
+  let activePeerJoinFn = null;
+  let guestSyncInterval = null;
 
   function waitForPeer(timeoutMs){
     return new Promise(resolve=>{
@@ -3568,18 +3570,47 @@ segs();
     });
   }
 
+  function enterGameFromHostState(S, peerIdForMe){
+    if(!S || !S.go) return;
+    lastSt = Date.now();
+    if(peerIdForMe) myPeer = peerIdForMe;
+    const seated = Array.isArray(S.pl) && myPeer && S.pl.indexOf(myPeer) >= 0;
+    if(!seated){
+      if(!started && typeof activePeerJoinFn === "function"){
+        try{ activePeerJoinFn(); }catch(e){}
+      }
+      if(!started) msg("Connected to host table. Requesting a seat…");
+      return;
+    }
+    if(S.go == 2){
+      matchBetPaid = false;
+      matchPayoutDone = false;
+      const stakeVal = typeof S.btAmt === "number" ? S.btAmt : betAmount;
+      const joinedCnt = S.pl.filter(Boolean).length;
+      msg(`Joined host's table! Stake: ${stakeVal > 0 ? stakeVal + " 🪙" : "Free"}. Waiting for host to start… (${joinedCnt}/4 seated)`);
+      return;
+    }
+    if(S.go == 1){
+      if(!started){
+        showGame();
+      }
+      try{ apply(S); }catch(e){ console.error("apply error:", e); }
+    }
+  }
+
   function wrapWithPeerJS(baseRoom, tableCode, role){
     const cleanCode = String(tableCode || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     if(!cleanCode) return baseRoom;
 
     const myId = (baseRoom && baseRoom.myId) ? baseRoom.myId : ("p_" + Math.random().toString(36).slice(2, 9));
+    myPeer = myId;
     const listeners = { st: [], jn: [], mv: [], ch: [], peers: [] };
     let peerInst = null;
     let hostConn = null;
-    const guestConns = new Map(); // peerId -> DataConnection
+    const guestConns = new Map();
 
     function pushStateToAllGuests(){
-      if(role !== "host") return;
+      if(role !== "host" || !online || !host) return;
       let stPayload = null;
       try{ stPayload = snap(); }catch(e){ stPayload = null; }
       if(!stPayload) return;
@@ -3656,7 +3687,18 @@ segs();
       }
     };
 
-    waitForPeer(5000).then(PeerCtor=>{
+    const sendGuestJoin = ()=>{
+      const payload = { ev: "jn", peer: myId, data: { n: nick() || "Friend" } };
+      if(hostConn && hostConn.open){
+        try{ hostConn.send(payload); }catch(e){}
+      }
+      if(origEmit){
+        try{ origEmit("jn", payload.data); }catch(e){}
+      }
+    };
+    activePeerJoinFn = sendGuestJoin;
+
+    waitForPeer(7000).then(PeerCtor=>{
       if(!PeerCtor) return;
       try{
         if(role === "host"){
@@ -3674,22 +3716,22 @@ segs();
             conn.on("open", ()=>{
               notifyPeers([{ peer: pid }], []);
               sendSync();
-              setTimeout(sendSync, 350);
+              setTimeout(sendSync, 250);
+              setTimeout(sendSync, 700);
             });
 
             conn.on("data", pkt=>{
               if(!pkt || !pkt.ev) return;
               if(pkt.ev === "jn"){
                 seatPeer(pid, pkt.data && pkt.data.n);
-                bc();
                 pushStateToAllGuests();
-                setTimeout(()=>{ try{ bc(); pushStateToAllGuests(); }catch(e){} }, 150);
+                setTimeout(pushStateToAllGuests, 120);
+                setTimeout(pushStateToAllGuests, 350);
               } else if(pkt.ev === "mv"){
                 const s = occ.indexOf(pid);
                 const d = pkt.data || {};
                 if(s > 0){
                   if(!handleTrumpAction(s, d.t, d.v)) onMove(s, d.t, d.v);
-                  bc();
                   pushStateToAllGuests();
                 }
               } else if(pkt.ev === "ch"){
@@ -3701,7 +3743,6 @@ segs();
                   guestConns.forEach(c=>{
                     if(c && c.open){ try{ c.send({ ev: "ch", peer: myId, data: { s, m: txt } }); }catch(e){} }
                   });
-                  try{ combined.emit("ch", { s, m: txt }).catch(()=>{}); }catch(e){}
                 }
               }
             });
@@ -3712,7 +3753,6 @@ segs();
               const seatIdx = occ.indexOf(pid);
               if(seatIdx > 0){
                 drop(seatIdx);
-                bc();
                 pushStateToAllGuests();
               }
             };
@@ -3720,51 +3760,29 @@ segs();
             conn.on("error", handleClose);
           });
 
-          // Periodic push every 1.2s while hosting so every phone stays in lockstep
           setInterval(()=>{
             if(online && host){
               pushStateToAllGuests();
             }
-          }, 1200);
+          }, 900);
         } else {
           peerInst = new PeerCtor();
-          peerInst.on("open", ()=>{
+          const connectToHost = ()=>{
+            if(hostConn && hostConn.open) return;
             const conn = peerInst.connect(PEER_PREFIX + cleanCode, { reliable: true });
             hostConn = conn;
             conn.on("open", ()=>{
               lastSt = Date.now();
-              const sendJoin = ()=>{
-                if(conn && conn.open){
-                  try{ conn.send({ ev: "jn", peer: myId, data: { n: nick() || "Friend" } }); }catch(e){}
-                }
-              };
-              sendJoin();
-              setTimeout(sendJoin, 400);
-              setTimeout(sendJoin, 1100);
+              sendGuestJoin();
+              setTimeout(sendGuestJoin, 250);
+              setTimeout(sendGuestJoin, 700);
+              setTimeout(sendGuestJoin, 1500);
             });
             conn.on("data", pkt=>{
               if(!pkt || !pkt.ev) return;
               if(pkt.ev === "st"){
                 hostPeer = pkt.peer || (PEER_PREFIX + cleanCode);
-                lastSt = Date.now();
-                myPeer = myId;
-                const S = pkt.data;
-                if(!S || !S.go) return;
-                if(!Array.isArray(S.pl) || S.pl.indexOf(myId) < 0){
-                  try{ conn.send({ ev: "jn", peer: myId, data: { n: nick() || "Friend" } }); }catch(e){}
-                  if(!started) msg("Connected to host table. Requesting an open seat…");
-                  return;
-                }
-                if(S.go == 2){
-                  matchBetPaid = false;
-                  matchPayoutDone = false;
-                  const stakeVal = typeof S.btAmt === "number" ? S.btAmt : betAmount;
-                  const joinedCnt = S.pl.filter(Boolean).length;
-                  msg(`Joined host's table! Stake: ${stakeVal > 0 ? stakeVal + " 🪙" : "Free"}. Waiting for host to start… (${joinedCnt}/4 seated)`);
-                  return;
-                }
-                if(!started) showGame();
-                try{ apply(S); }catch(e){}
+                enterGameFromHostState(pkt.data, myId);
               } else if(pkt.ev === "ch"){
                 const d = pkt.data || {};
                 if(d.m && typeof d.s === "number" && d.s !== me){
@@ -3774,12 +3792,24 @@ segs();
             });
             conn.on("close", ()=>{
               if(started) $("info").textContent = "Disconnected from host.";
-              else if(!started) msg("Host connection closed. Check the code and try again.");
+              else msg("Host connection closed. Check the code and try again.");
             });
             conn.on("error", ()=>{
               if(!started) msg("Could not connect to host table. Check the code and try again.");
             });
+          };
+
+          peerInst.on("open", ()=>{
+            connectToHost();
+            if(guestSyncInterval) clearInterval(guestSyncInterval);
+            guestSyncInterval = setInterval(()=>{
+              if(!online || host) return;
+              if(!started){
+                sendGuestJoin();
+              }
+            }, 1500);
           });
+
           peerInst.on("error", err=>{
             if(!started){
               const type = err && err.type ? err.type : "";
@@ -3789,13 +3819,12 @@ segs();
             }
           });
         }
-      }catch(e){}
+      }catch(e){ console.error("PeerJS error:", e); }
     });
 
     return combined;
   }
 
-  // Hook into global bc() so every render/state change pushes immediately to PeerJS guests
   const prevBcFn = window.bc;
   window.bc = function(){
     if(typeof prevBcFn === "function") prevBcFn();
@@ -3804,7 +3833,6 @@ segs();
     }
   };
 
-  // Enhance bHostEl and bJoinEl to attach PeerJS cross-device transport
   const prevHostClick = $("bHost") ? $("bHost").onclick : null;
   if($("bHost")){
     $("bHost").onclick = async function(){
@@ -3823,10 +3851,7 @@ segs();
       if(prevJoinClick) await prevJoinClick.call(this);
       if(online && !host && rawCode.length >= 3){
         room = wrapWithPeerJS(room, rawCode, "guest");
-        const jnNow = ()=>room.emit("jn", { n: nick() || "Friend" }).catch(()=>{});
-        jnNow();
-        setTimeout(jnNow, 800);
-        setTimeout(jnNow, 1800);
+        if(typeof activePeerJoinFn === "function") activePeerJoinFn();
       }
     };
   }
