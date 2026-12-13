@@ -2681,8 +2681,8 @@ function render(){
     d.classList.add("ok");d.tabIndex=0;
     const pickStash=(ev)=>{
       if(ev){ev.preventDefault();ev.stopPropagation();}
-      from=d.getBoundingClientRect();
-      if(host)completeStashPick(c.k);else act("stashPick",c.k);
+      const fromRect=d.getBoundingClientRect();
+      undoQueue("stashPick",c.k,()=>{from=fromRect;if(host)completeStashPick(c.k);else actNow("stashPick",c.k)});
     };
     d.onclick=pickStash;
     d.onpointerup=pickStash;
@@ -2738,6 +2738,7 @@ const clr=()=>{pk="";$("panel").innerHTML=""};
 
 function panel(){
   const p=$("panel");let key="";
+  if(undoQ){p.innerHTML="";pk="";return}
   if(pr&&pr.t!="card"&&(pr.s==me||pr.t=="new"))key=JSON.stringify(pr)+ow;
   if(key===pk)return;pk=key;p.innerHTML="";if(!key)return;
   if(pr.t=="bid"){p.innerHTML=`<p>${pr.f?"Everyone passed. As dealer, you can bid higher, or pass and your bid is 7.":"Your bid: how many of the 13 tricks will your team take?"}</p><div class='btns'></div>`;const b=p.lastChild;
@@ -2853,7 +2854,9 @@ function triggerTrumpReveal(byWho){
   status=status.map(st=>st==="Req Trump!"?"":st);
   returnStashedTrumpCard();
   info=`Trump revealed: ${sym(trump)}! Hidden card returned to ${N(trumpHolder)}'s hand.`;
-  if(led!==null&&rq>=0&&rq!==trumpHolder&&!cur[rq]&&!(hands[rq]||[]).some(c=>c.s===led)&&(hands[rq]||[]).some(c=>c.s===trump)){forceTrumpP=rq;info+=` ${N(rq)} asked for the reveal and must play a ${SU[trump]} card.`}
+  /* Rule: whoever shows the trump (asks for it, or the holder reveals on his own turn) must play a trump card if he has one and has no led suit. */
+  {const fp=(rq>=0&&rq!==trumpHolder)?rq:((byWho===trumpHolder&&turn===trumpHolder)?trumpHolder:-1);
+  if(led!==null&&fp>=0&&!cur[fp]&&!(hands[fp]||[]).some(c=>c.s===led)&&(hands[fp]||[]).some(c=>c.s===trump)){forceTrumpP=fp;info+=` ${N(fp)} showed the trump and must play a ${SU[trump]} card.`}}
   return true;
 }
 
@@ -3205,7 +3208,7 @@ function handleTrumpAction(p,t,v){
   }
   return false;
 }
-function act(t,v,auto){
+function actNow(t,v,auto){
   if(t==="card" && trump!==null && trumpHidden && !trumpRevealed && trumpReqBy>=0 && me===trumpHolder){
     startRevealWarningLoop();
     info = `⚠️ Warning: ${N(trumpReqBy)} requested to reveal trump! Click "Reveal Trump" first before playing a card!`;
@@ -3217,6 +3220,47 @@ function act(t,v,auto){
     if(room){room.emit("mv",{t,v}).catch(()=>{});return;}
   }
   if(host)onMove(me,t,v);else if(room)room.emit("mv",{t,v,a:auto?1:0}).catch(()=>{})
+}
+
+
+/* ===== Undo window: bid / trump / bonus / blind picks are sent after a short delay, so a mis-tap can be taken back ===== */
+const UNDO_MS=1500,UNDO_TYPES=new Set(["bid","trump","bonus","trumpMode","blindPick","stashPick"]);
+let undoQ=null;
+function undoLabel(t,v){
+  if(t==="bid")return +v===0?"You pass":"You bid "+v;
+  if(t==="bonus")return +v===0?"No Bonus":"Bonus "+v;
+  if(t==="trump")return "Trump "+(v&&typeof v==="object"?SU[v.s]+(v.hide?" (hidden)":" (open)"):"");
+  if(t==="trumpMode")return v==="blind"?"Blind pick":"Look at my cards & choose";
+  if(t==="blindPick")return "Card chosen";
+  if(t==="stashPick")return "Hidden trump card chosen";
+  return "Selected";
+}
+function undoHide(){const b=document.getElementById("undoBar");if(b)b.remove()}
+function undoCommit(){
+  if(!undoQ)return;const q=undoQ;undoQ=null;clearTimeout(q.tm);undoHide();
+  try{q.exec()}catch(e){console.error(e)}
+}
+function undoCancel(){
+  if(!undoQ)return;const q=undoQ;undoQ=null;clearTimeout(q.tm);undoHide();
+  pk="";info=q.prevInfo;try{render()}catch(e){}
+}
+function undoQueue(t,v,exec){
+  if(undoQ)return;
+  const q={t,v,exec:exec||(()=>actNow(t,v)),prevInfo:info};
+  undoQ=q;
+  const b=document.createElement("div");b.id="undoBar";
+  b.style.cssText="position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;padding:10px 12px 12px;border-radius:12px;background:rgba(15,23,42,.97);border:1px solid #f5b942;color:#fde68a;font:700 14px/1.3 system-ui,sans-serif;overflow:hidden";
+  b.innerHTML='<div style="display:flex;align-items:center;gap:10px"><span style="flex:1"></span><button type="button" class="ghost" style="padding:6px 14px;font-size:14px;min-height:0">↩ Undo</button></div><i style="position:absolute;left:0;bottom:0;height:3px;width:100%;background:#f5b942"></i>';
+  b.firstChild.firstChild.textContent=undoLabel(t,v);
+  document.body.appendChild(b);
+  try{b.lastChild.animate([{width:"100%"},{width:"0%"}],{duration:UNDO_MS,easing:"linear",fill:"forwards"})}catch(e){}
+  b.querySelector("button").onclick=undoCancel;
+  q.tm=setTimeout(undoCommit,UNDO_MS);
+  pk="";panel();
+}
+function act(t,v,auto){
+  if(!auto&&UNDO_TYPES.has(t)&&t!=="stashPick")return undoQueue(t,v);
+  return actNow(t,v,auto);
 }
 
 async function getBid(p,high,force){
@@ -3691,7 +3735,7 @@ const msg=t=>{
 /* ===== Relay room (Render server দিয়ে চলে, PeerJS/WebRTC লাগে না — দুনিয়ার যেকোনো জায়গা থেকে জয়েন করা যায়) ===== */
 function makePeerRoom(roomName, asHost){
   return new Promise((resolve, reject)=>{
-    if(typeof EventSource === "undefined" || typeof fetch === "undefined"){
+    if(typeof fetch === "undefined"){
       return reject(new Error("This browser does not support online play"));
     }
     const BASE = String(window.RELAY_URL || "").replace(/\/+$/, "");   // অ্যাপ র‍্যাপারে লাগলে window.RELAY_URL = "https://italy-iuz6.onrender.com"
@@ -3739,31 +3783,68 @@ function makePeerRoom(roomName, asHost){
       }
     };
 
+    let helloSeen = false, pollOn = false, sseTimer = null;
     const fail = (err)=>{
       if(settled) return;
-      settled = true; clearTimeout(timer); api.close(); reject(err);
+      settled = true; clearTimeout(timer); clearTimeout(sseTimer); api.close(); reject(err);
     };
-    const timer = setTimeout(()=> fail(new Error("Connection timeout")), 20000);
+    const timer = setTimeout(()=> fail(new Error("Connection timeout")), 60000);   // 60s: Render free servers can take ~30-60s to wake up
+    const failMsg = (st)=> st === 403 ? (asHost ? "Table code already in use" : "Table is full or unavailable") : (st === 409 ? "Table is full" : "Table is full or unavailable");
 
-    es = new EventSource(BASE + "/events?" + qs);
-    es.addEventListener("hello", (e)=>{
-      let d; try{ d = JSON.parse(e.data); }catch(err){ return; }
+    const onHello = (d)=>{
       const others = (d.peers || []).filter(p => p !== myId);
       if(!settled){
         if(!asHost && !others.includes(hostId)) return fail(new Error("Table not found"));
         known = new Set(others);
-        settled = true; clearTimeout(timer); resolve(api);
+        settled = true; clearTimeout(timer); clearTimeout(sseTimer); resolve(api);
       } else setPeers(d.peers);
-    });
-    es.addEventListener("peers", (e)=>{ try{ setPeers(JSON.parse(e.data).all); }catch(err){} });
-    es.addEventListener("msg", (e)=>{
-      let d; try{ d = JSON.parse(e.data); }catch(err){ return; }
-      if(d && d.topic) fire(d.topic, { peer: d.peer, data: d.data });
-    });
-    es.onerror = ()=>{
-      // সার্ভার 400/403/409/503 দিলে EventSource বন্ধ হয়ে যায় (আর retry করে না)
-      if(!settled && es.readyState === 2) fail(new Error(asHost ? "Table code already in use" : "Table is full or unavailable"));
     };
+    const handle = (ev, d)=>{
+      if(!d) return;
+      if(ev === "hello") onHello(d);
+      else if(ev === "peers"){ try{ setPeers(d.all); }catch(err){} }
+      else if(ev === "msg"){ if(d.topic) fire(d.topic, { peer: d.peer, data: d.data }); }
+    };
+
+    /* Fallback transport: plain long-polling. Works on networks / proxies / mobile carriers that buffer or block EventSource. */
+    const startPoll = async ()=>{
+      if(pollOn || closed) return;
+      pollOn = true; let fails = 0;
+      while(!closed){
+        try{
+          const r = await fetch(BASE + "/poll?" + qs, { cache: "no-store" });
+          if(r.status === 400 || r.status === 403 || r.status === 409 || r.status === 503){
+            if(!settled) return fail(new Error(failMsg(r.status)));
+            throw new Error("poll " + r.status);
+          }
+          if(!r.ok) throw new Error("poll " + r.status);
+          const arr = await r.json(); fails = 0;
+          if(Array.isArray(arr)) arr.forEach(m => { if(m && m.ev) handle(m.ev, m.data); });
+        }catch(err){
+          fails++;
+          if(!settled && fails > 12) return fail(new Error("Connection failed"));
+          await new Promise(res => setTimeout(res, Math.min(3000, 400 * fails)));
+        }
+      }
+    };
+
+    const startSSE = ()=>{
+      if(typeof EventSource === "undefined") return startPoll();
+      try{ es = new EventSource(BASE + "/events?" + qs); }catch(err){ return startPoll(); }
+      es.addEventListener("hello", (e)=>{
+        let d; try{ d = JSON.parse(e.data); }catch(err){ return; }
+        helloSeen = true; handle("hello", d);
+      });
+      es.addEventListener("peers", (e)=>{ try{ handle("peers", JSON.parse(e.data)); }catch(err){} });
+      es.addEventListener("msg", (e)=>{ let d; try{ d = JSON.parse(e.data); }catch(err){ return; } handle("msg", d); });
+      es.onerror = ()=>{
+        // server answered 4xx/5xx (EventSource closes for good) -> the poll fallback gets the real status code and reports it
+        if(!settled && es.readyState === 2){ try{ es.close(); }catch(err){} startPoll(); }
+      };
+      // no "hello" within 7s = the network is buffering the stream -> switch to long-polling
+      sseTimer = setTimeout(()=>{ if(!settled && !helloSeen){ try{ es.close(); }catch(err){} startPoll(); } }, 7000);
+    };
+    startSSE();
   });
 }
 
