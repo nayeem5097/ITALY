@@ -1501,6 +1501,19 @@ body.ingame .tricks b {
   @keyframes glassin { from { opacity: 0; transform: translateY(10px) scale(0.95); } }
 }
 
+
+/* ---- extra animations ---- */
+.fxBanner{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;padding:12px 24px;border-radius:16px;background:rgba(15,23,42,.9);color:#fde68a;font:800 22px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.02em;border:2px solid rgba(245,192,74,.85);box-shadow:0 10px 34px rgba(0,0,0,.6),0 0 26px rgba(245,192,74,.35);text-align:center;white-space:nowrap}
+.fxGhost{position:fixed;z-index:9998;pointer-events:none;margin:0;border-radius:8px;box-shadow:0 10px 22px rgba(0,0,0,.6)}
+@keyframes tpIn{from{opacity:0;transform:translateY(-8px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes avPulse{0%{box-shadow:0 0 0 0 rgba(245,192,74,.7)}100%{box-shadow:0 0 0 14px rgba(245,192,74,0)}}
+#panel>*{animation:tpIn .3s cubic-bezier(.2,.9,.3,1) both}
+#panel .btns button{animation:pop .28s cubic-bezier(.2,.9,.3,1.2) both}
+#panel .btns button:nth-child(2){animation-delay:.05s}
+#panel .btns button:nth-child(3){animation-delay:.1s}
+#panel .btns button:nth-child(4){animation-delay:.15s}
+@media (prefers-reduced-motion: reduce){#panel>*,#panel .btns button{animation:none!important}}
+
 /* ---- Hidden Trump & Secret Trump Card ---- */
 .tcard.secret {
   background: linear-gradient(155deg, #1e293b 0%, #0f172a 100%);
@@ -2320,6 +2333,8 @@ let playerCoins=[1000,1000,1000,1000];
 let hands=[[],[],[],[]],tp=[0,0,0,0],rest=[],trump=null,bidder=0,bidVal=0,bidTeam=-1,tw=[0,0],scores=[0,0],dealer=0,cur=[null,null,null,null],status=["","","",""],turn=-1,info="",contract="",pr=null,led=null,nm=["You","West","North","East"],occ=[null,null,null,null],target=41,res=null,nx=false,ow=-1,dg=false,fr=null,from=null,pend=null;
 let trumpHidden=false,trumpRevealed=false,trumpCardKey=null,trumpReqBy=-1,trumpHolder=-1,trumpHideChoice=true,playedCards=[];
 let trumpStashed=false,trumpStashCard=null,trumpStashOwner=-1,trumpPickMode=false;
+let fx={turn:-2,stashed:false,owner:-1,sRect:null,rev:false,trump:null,bonus:0,info:"",nums:""};
+let bonusVal=0,offSeat=-1,forceTrumpP=-1,voids=[new Set(),new Set(),new Set(),new Set()];
 const BOT=["","Bot West","Bot North","Bot East"];
 const N=p=>esc(nm[p]),V=p=>(p-me+4)%4,P=v=>(me+v)%4;
 const sym=s=>`<span class="${s%2?"r":""}">${SU[s]}</span>`;
@@ -2529,10 +2544,86 @@ function seatHTML(p,v){
 
 function resText(){
   const m=me%2,tm=t=>t==m?"Your team":"The other team",x=res;
-  return `${tm(x.bt)} bid ${x.bv} and took ${x.bk}: ${x.made?"made it":"went down"} (${x.db>0?"+":""}${x.db}). ${tm(1-x.bt)} needed ${x.need}, took ${x.ok} (${x.dd>=0?"+":""}${x.dd}).`+(nx?" Next hand starts shortly.":"")
+  return `${tm(x.bt)} ${bonusVal>0?"called BONUS":"bid"} ${x.bv} and took ${x.bk}: ${x.made?"made it":"went down"} (${x.db>0?"+":""}${x.db}). ${tm(1-x.bt)} needed ${x.need}, took ${x.ok} (${x.dd>=0?"+":""}${x.dd}).`+(nx?" Next hand starts shortly.":"")
 }
 
 function segs(){document.querySelectorAll(".seg").forEach(x=>{x.classList.toggle("on",+x.dataset.t==target);x.disabled=!host})}
+
+
+/* ---- animation helpers ---- */
+const midRect=(r,w,h)=>r?({left:r.left+r.width/2-w/2,top:r.top+r.height/2-h/2,width:w,height:h}):null;
+function flyGhost(from,to,rot){
+  if(RM()||!from||!to||!document.body.animate)return;
+  const g=document.createElement("div");g.className="back fxGhost";
+  g.style.cssText+=`left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px`;
+  document.body.appendChild(g);
+  const dx=to.left+to.width/2-from.left-from.width/2,dy=to.top+to.height/2-from.top-from.height/2,sc=Math.max(.3,to.width/Math.max(1,from.width));
+  const a=g.animate([
+    {transform:"none",opacity:1,offset:0},
+    {transform:`translate(${dx*.45}px,${dy*.45-34}px) rotate(${rot||14}deg) scale(1.12)`,opacity:1,offset:.5},
+    {transform:`translate(${dx}px,${dy}px) rotate(0deg) scale(${sc})`,opacity:1,offset:1}
+  ],{duration:680,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"});
+  a.onfinish=()=>g.remove();setTimeout(()=>g.remove(),1500)
+}
+function bannerFX(txt){
+  if(RM())return;
+  const b=document.createElement("div");b.className="fxBanner";b.innerHTML=txt;document.body.appendChild(b);
+  const a=b.animate([
+    {opacity:0,transform:"translate(-50%,-50%) scale(.5)",offset:0},
+    {opacity:1,transform:"translate(-50%,-50%) scale(1.1)",offset:.22},
+    {opacity:1,transform:"translate(-50%,-50%) scale(1)",offset:.7},
+    {opacity:0,transform:"translate(-50%,-70%) scale(.96)",offset:1}
+  ],{duration:1700,easing:"ease-out",fill:"forwards"});
+  a.onfinish=()=>b.remove();setTimeout(()=>b.remove(),2600)
+}
+function bumpEl(el,k){if(!el||!el.animate||RM())return;el.animate([{transform:`scale(${k||1.5})`,opacity:.35},{transform:"scale(1)",opacity:1}],{duration:380,easing:"cubic-bezier(.2,.9,.3,1.2)"})}
+function seatRect(p){const v=V(p),e=v==0?$("hand"):$("seat"+v);return e?midRect(e.getBoundingClientRect(),38,54):null}
+function fxAfter(){
+  /* turn change: pulse the avatar, lift the hand when it is my turn */
+  if(turn!==fx.turn){
+    fx.turn=turn;
+    if(turn>=0&&!RM()){
+      const v=V(turn),av=document.querySelector(v==0?"#mine .av":`#seat${v} .av`);
+      if(av&&av.animate)av.animate([{transform:"scale(1)"},{transform:"scale(1.22)"},{transform:"scale(1)"}],{duration:420,easing:"ease-out"});
+      if(av&&av.animate)av.animate([{boxShadow:"0 0 0 0 rgba(245,192,74,.7)"},{boxShadow:"0 0 0 14px rgba(245,192,74,0)"}],{duration:650,easing:"ease-out"});
+      if(turn===me&&pr&&pr.t==="card"){const h=$("hand");if(h&&h.animate)h.animate([{transform:"translateY(14px)",opacity:.7},{transform:"none",opacity:1}],{duration:340,easing:"cubic-bezier(.2,.9,.3,1.1)"})}
+    }
+  }
+  /* trump panel: animate only when its content really changes (it is rebuilt on every render) */
+  const tp0=document.querySelector("#trumpBar .tpanel"),tpk=tp0?tp0.textContent:"";
+  if(tpk!==fx.tpk){const had=fx.tpk;fx.tpk=tpk;if(tp0&&!had&&tp0.animate&&!RM())tp0.animate([{opacity:0,transform:"translateY(-8px) scale(.96)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.9,.3,1)"})}
+  /* info line fade */
+  const inf=$("info");if(inf&&inf.textContent!==fx.info){fx.info=inf.textContent;if(inf.animate&&!RM())inf.animate([{opacity:.2,transform:"translateY(-5px)"},{opacity:1,transform:"none"}],{duration:300,easing:"ease-out"})}
+  /* counters */
+  const nums=[$("us")&&$("us").textContent,$("them")&&$("them").textContent,$("mytr")&&$("mytr").textContent];
+  const key=nums.join("|");
+  if(fx.nums&&fx.nums!==key){const o=fx.nums.split("|");["us","them","mytr"].forEach((id,i)=>{if(o[i]!==nums[i])bumpEl($(id),1.7)})}
+  fx.nums=key;
+  /* trump chosen / revealed */
+  const tc=$("tcard");
+  if(trump!==null&&fx.trump===null)bumpEl(tc,.4);
+  if(trump===null)fx.rev=false;
+  const rev=trump!==null&&trumpHidden&&trumpRevealed;
+  if(rev&&!fx.rev&&tc&&tc.animate&&!RM()){tc.animate([{transform:"perspective(400px) rotateY(90deg) scale(.8)"},{transform:"perspective(400px) rotateY(-12deg) scale(1.15)",offset:.6},{transform:"none"}],{duration:560,easing:"ease-out"});bannerFX(`Trump revealed ${symL(trump)}`)}
+  fx.rev=rev;fx.trump=trump;
+  /* bonus banner */
+  if(bonusVal!==fx.bonus){if(bonusVal>0&&bidder>=0)bannerFX(`🔥 BONUS ${bonusVal} · ${N(bidder)}`);fx.bonus=bonusVal}
+  /* hidden trump card flies into the stash slot / back to its holder */
+  const sc=document.querySelector(".stash-slot .stash-card");
+  if(trumpStashed&&sc){
+    if(!fx.stashed){
+      const to=sc.getBoundingClientRect(),o=trumpStashOwner;
+      let src=window._stashFrom||null;window._stashFrom=null;
+      if(!src&&o===me&&typeof from!=="undefined"&&from)src=midRect(from,38,54);
+      if(!src&&o>=0)src=seatRect(o);
+      if(src&&!RM()){sc.style.opacity="0";flyGhost(src,to,-14);setTimeout(()=>{sc.style.opacity=""},640)}
+    }
+    fx.sRect=sc.getBoundingClientRect();fx.owner=trumpStashOwner;
+  }else if(!trumpStashed&&fx.stashed&&trump!==null&&trumpRevealed&&fx.sRect&&fx.owner>=0){
+    const dst=seatRect(fx.owner);if(dst)flyGhost(midRect(fx.sRect,38,54),dst,10)
+  }
+  fx.stashed=!!(trumpStashed&&sc);
+}
 
 function render(){
   const mt=me%2;
@@ -2577,14 +2668,14 @@ function render(){
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
   if(k&&!had){const src=v==0?(from||$("hand").getBoundingClientRect()):$("seat"+v).getBoundingClientRect();from=null;flyIn(sl.firstChild,src)}}}
   let it=res?resText():info;
-  if(pr&&pr.s==me){if(pr.t=="card")it=led===null?"You lead. Play a card.":`Follow ${SU[led]} if you can.`;else if(pr.t=="bid")it=pr.f?"Everyone passed. If you pass, your bid is 7.":"Your turn to bid.";else if(pr.t=="trump"||pr.t=="trumpMode"||pr.t=="blindPick")it=""}
+  if(pr&&pr.s==me){if(pr.t=="card")it=led===null?"You lead. Play a card.":`Follow ${SU[led]} if you can.`;else if(pr.t=="bid")it=pr.f?"Everyone passed. If you pass, your bid is 7.":"Your turn to bid.";else if(pr.t=="bonus")it="Bonus call? 10, 11 or pass.";else if(pr.t=="trump"||pr.t=="trumpMode"||pr.t=="blindPick")it=""}
   const potTag = (tablePot > 0 && started) ? `<span class="pot-badge">Pot: ${tablePot.toLocaleString()} 🪙${handDoubleMult>1?" ("+handDoubleMult+"x)":""}</span>` : "";
   $("info").innerHTML = it + potTag; if(typeof updateTimerBadge==="function") updateTimerBadge();
-  const h=$("hand");h.innerHTML="";let row=null;const mine=hands[me]||[];
-  const lg=pr&&pr.t=="card"&&pr.s==me?legalCards(mine,led):null;
+  const h=$("hand");const oldPos=new Map();h.querySelectorAll(".card[data-k]").forEach(e=>oldPos.set(e.dataset.k,e.getBoundingClientRect()));h.innerHTML="";let row=null;const mine=hands[me]||[];
+  const lg=pr&&pr.t=="card"&&pr.s==me?legalCards(mine,led,me):null;
   const blindBacks=(blind.p===me&&(blind.ph==="mix"||blind.ph==="pick"||blind.ph==="show"));
   (blindBacks?[]:mine).forEach((c,i)=>{if(i%7==0){row=document.createElement("div");row.className="row";h.appendChild(row)}
-  const t=document.createElement("div");t.innerHTML=cardHTML(c);const d=t.firstChild;if(fr&&fr.has(c.k)&&!trumpPickMode)d.classList.add("nw");
+  const t=document.createElement("div");t.innerHTML=cardHTML(c);const d=t.firstChild;d.dataset.k=c.k;if(fr&&fr.has(c.k)&&!trumpPickMode)d.classList.add("nw");
   if(trump!==null&&trumpHidden&&!trumpRevealed&&me===trumpHolder&&trumpCardKey!==null&&c.k===trumpCardKey)d.classList.add("secret-trump");
   if(trumpPickMode||(pend&&pend.p===me&&pend.t==="stashPick")||(!host&&pr&&pr.t==="stashPick"&&pr.s===me)){
     d.classList.add("ok");d.tabIndex=0;
@@ -2599,6 +2690,7 @@ function render(){
   } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;render()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
   row.appendChild(d)});
   if(blindBacks)drawBlindBacks(h,mine.length);
+  if(oldPos.size&&!RM()&&!dg){h.querySelectorAll(".card[data-k]").forEach(e=>{const o=oldPos.get(e.dataset.k);if(!o||!e.animate||e.classList.contains("nw"))return;const n=e.getBoundingClientRect(),dx=o.left-n.left,dy=o.top-n.top;if(Math.abs(dx)<6&&Math.abs(dy)<14)return;e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:"none"}],{duration:300,easing:"cubic-bezier(.2,.8,.2,1)"})})}
   h.classList.toggle("dealing",dg);panel();renderBlindOverlay();
 
   const tb=$("trumpBar");if(tb){tb.innerHTML="";
@@ -2637,6 +2729,7 @@ function render(){
   }
   const reqActive = isTrumpRevealRequiredNow();
   document.body.classList.toggle("trump-red-alert", !!reqActive);
+  try{fxAfter()}catch(e){}
   segs();renderBubbles();if(host)bc()
 }
 
@@ -2649,6 +2742,11 @@ function panel(){
   if(key===pk)return;pk=key;p.innerHTML="";if(!key)return;
   if(pr.t=="bid"){p.innerHTML=`<p>${pr.f?"Everyone passed. As dealer, you can bid higher, or pass and your bid is 7.":"Your bid: how many of the 13 tricks will your team take?"}</p><div class='btns'></div>`;const b=p.lastChild;
   for(let n=Math.max(7,pr.hi+1);n<=13;n++)add(b,n,()=>{clr();act("bid",n)});add(b,"Pass",()=>{clr();act("bid",0)},"ghost")}
+  else if(pr.t=="bonus"){
+    p.innerHTML=`<p>🔥 <b>Bonus call?</b> You now see all 13 cards.<br><b>Bonus 11</b>: you and your partner play and take 11 tricks.<br><b>Bonus 10</b>: only you play, your partner sits out, and you take 10 tricks.<br><small>The suit of your first card becomes the trump.</small></p><div class='btns'></div>`;const b=p.lastChild;
+    if(pr.hi<10)add(b,"Bonus 10",()=>{clr();act("bonus",10)});
+    if(pr.hi<11)add(b,"Bonus 11",()=>{clr();act("bonus",11)});
+    add(b,"No Bonus",()=>{clr();act("bonus",0)},"ghost")}
   else if(pr.t=="trump"){
     p.innerHTML=`<p>You won the bid. Choose trump suit &amp; mode:</p>
     <div class='btns' style='margin-bottom:8px'>
@@ -2705,7 +2803,9 @@ function aiBid(h,high){
   return b>=need&&need<=13?need:0
 }
 
-const legalCards=(h,l)=>{if(l===null)return h;const f=h.filter(c=>c.s==l);return f.length?f:h};
+const legalCards=(h,l,p)=>{if(l===null)return h;const f=h.filter(c=>c.s==l);if(f.length)return f;
+  if(p!==undefined&&p===forceTrumpP&&trump!==null&&trumpRevealed){const t=h.filter(c=>c.s==trump);if(t.length)return t}
+  return h};
 const isTrumpActive=()=>trump!==null&&(!trumpHidden||trumpRevealed);
 const effTrump=()=>isTrumpActive()?trump:null;
 const beats=(c,w,l)=>{const et=effTrump();return c.s==w.s?c.r>w.r:(et!==null&&c.s==et)||(c.s==l&&w.s!=et)};
@@ -2745,6 +2845,7 @@ function returnStashedTrumpCard(){
 }
 function triggerTrumpReveal(byWho){
   if(trump===null||!trumpHidden||trumpRevealed)return false;
+  const rq=trumpReqBy;
   trumpRevealed=true;
   trumpReqBy=-1;
   stopRevealWarningLoop();
@@ -2752,6 +2853,7 @@ function triggerTrumpReveal(byWho){
   status=status.map(st=>st==="Req Trump!"?"":st);
   returnStashedTrumpCard();
   info=`Trump revealed: ${sym(trump)}! Hidden card returned to ${N(trumpHolder)}'s hand.`;
+  if(led!==null&&rq>=0&&rq!==trumpHolder&&!cur[rq]&&!(hands[rq]||[]).some(c=>c.s===led)&&(hands[rq]||[]).some(c=>c.s===trump)){forceTrumpP=rq;info+=` ${N(rq)} asked for the reveal and must play a ${SU[trump]} card.`}
   return true;
 }
 
@@ -2770,33 +2872,98 @@ function aiShouldReveal(p){
   if(trump===null||!trumpHidden||trumpRevealed||p!==trumpHolder)return false;
   if(trumpReqBy>=0)return true;
   if(!canHolderSelfReveal(p))return false;
+  const own=(hands[p]||[]).filter(c=>c.s===trump).length+((trumpStashed&&trumpStashCard&&trumpStashOwner===p&&trumpStashCard.s===trump)?1:0);
+  if(!own)return false;
   const w=winnerOf(cur,led);
-  const trCards=(hands[p]||[]).filter(c=>c.s===trump);
-  if(!trCards.length)return false;
-  if(w<0)return true;
-  if(w==(p+2)%4)return false;
-  return beats(trCards[trCards.length-1],cur[w],led);
+  return !(w>=0&&w===(p+2)%4)
 }
 function aiBotWantsRequest(p){
   if(trump===null||!trumpHidden||trumpRevealed||p===trumpHolder||trumpReqBy===p)return false;
   if(!canRequestReveal(p))return false;
   const w=winnerOf(cur,led);
-  if(w>=0&&w==(p+2)%4)return false;
-  return true;
+  return !(w>=0&&w===(p+2)%4)
 }
 function winnerOf(cu,l){let w=-1;for(let p=0;p<4;p++){if(!cu[p])continue;if(w<0||beats(cu[p],cu[w],l))w=p}return w}
 
+function aiBonus(h,hi){
+  let sure=0,longest=0;
+  for(let x=0;x<4;x++){const a=h.filter(c=>c.s==x).sort((m,n)=>n.r-m.r);longest=Math.max(longest,a.length);
+    for(let i=0;i<a.length;i++){if(a[i].r==14-i)sure++;else break}}
+  const e=sure+Math.max(0,longest-4);
+  if(e>=11&&hi<11)return 11;
+  if(e>=10&&hi<10)return 10;
+  return 0
+}
+/* ---- Smart bot AI: card counting, void tracking, positional play ---- */
+function aiKnownTrump(p){return trump===null?null:((!trumpHidden||trumpRevealed||p===trumpHolder)?trump:null)}
+function aiUnseen(p,s){
+  const seen=new Set(playedCards);(hands[p]||[]).forEach(c=>seen.add(c.k));
+  if(trumpStashed&&trumpStashCard&&trumpStashOwner===p)seen.add(trumpStashCard.k);
+  const r=[];for(let x=2;x<=14;x++)if(!seen.has(mk(s,x).k))r.push(x);return r
+}
 function aiPlay(p,lg,l){
   const lo=a=>a.reduce((m,c)=>c.r<m.r?c:m),hi=a=>a.reduce((m,c)=>c.r>m.r?c:m);
-  const nt=lg.filter(c=>c.s!=trump),tr=lg.filter(c=>c.s==trump);
-  if(l===null){const ace=nt.find(c=>c.r==14);if(ace)return ace;
-  if(p==bidder&&tr.length&&hi(tr).r>=12)return hi(tr);
-  return nt.length?lo(nt):lo(lg)}
-  const w=winnerOf(cur,l),follow=lg[0].s==l;
-  const dump=()=>follow?lo(lg):lo(nt.length?nt:lg);
-  if(w==(p+2)%4)return dump();
-  const win=lg.filter(c=>beats(c,cur[w],l));
-  return win.length?lo(win):dump()
+  const T=aiKnownTrump(p),pt=(p+2)%4,my=hands[p]||[];
+  const nonT=a=>T===null?a:a.filter(c=>c.s!==T);
+  const act=[0,1,2,3].filter(q=>q!==offSeat);
+  const done=act.filter(q=>cur[q]).length,after=act.length-done-1;
+  const isM=c=>aiUnseen(p,c.s).every(r=>r<c.r);
+  const trLeft=T===null?0:aiUnseen(p,T).length;
+  const opps=[(p+1)%4,(p+3)%4].filter(q=>q!==offSeat);
+  const risky=s=>T!==null&&trLeft>0&&opps.some(q=>voids[q].has(s));
+  const myTeamBid=bidTeam===p%2;
+  /* bonus caller's first lead: choose the strongest long suit (it becomes trump) */
+  if(l===null&&trump===null&&bonusVal>0&&p==bidder){
+    let bs=-1,bn=-1;for(let x=0;x<4;x++){const a=lg.filter(c=>c.s==x),n=a.length*10+a.reduce((t,c)=>t+(c.r>=12?c.r-10:0),0);if(n>bn){bn=n;bs=x}}
+    return hi(lg.filter(c=>c.s==bs))}
+  const discard=a=>{
+    const pool=nonT(a).length?nonT(a):a,by={};pool.forEach(c=>(by[c.s]=by[c.s]||[]).push(c));
+    let best=null,bk=null;
+    Object.keys(by).forEach(k=>{const g=by[k],honor=g.some(c=>c.r>=13||isM(c))?1:0,key=[honor,-g.length,lo(g).r];
+      if(!bk||key[0]<bk[0]||(key[0]==bk[0]&&(key[1]<bk[1]||(key[1]==bk[1]&&key[2]<bk[2])))){bk=key;best=g}});
+    return lo(best)};
+  /* ---- leading ---- */
+  if(l===null){
+    const sides=nonT(lg),tr=T===null?[]:lg.filter(c=>c.s===T);
+    const ms=sides.filter(c=>isM(c)&&!risky(c.s));
+    if(ms.length)return hi(ms);
+    if(tr.length&&isM(hi(tr))&&trLeft>0&&(tr.length>=3||myTeamBid))return hi(tr);
+    if(T!==null&&tr.length&&sides.length){
+      const single=sides.find(c=>my.filter(x=>x.s===c.s).length===1&&c.r<=10&&!risky(c.s));
+      if(single)return single}
+    if(T!==null){
+      const pv=sides.filter(c=>voids[pt].has(c.s)&&!opps.some(q=>voids[q].has(c.s)));
+      if(pv.length)return lo(pv)}
+    const safe=sides.filter(c=>!risky(c.s));
+    const pool=safe.length?safe:(sides.length?sides:lg);
+    const by={};pool.forEach(c=>(by[c.s]=by[c.s]||[]).push(c));
+    let g=null;Object.keys(by).forEach(k=>{if(!g||by[k].length>g.length)g=by[k]});
+    g.sort((a,b)=>b.r-a.r);
+    if(g.length>=2&&g[0].r>=12&&g[1].r==g[0].r-1)return g[0];
+    return g.length>=3?g[g.length-1]:g[0].r>=13&&g.length==2?g[1]:lo(g)
+  }
+  /* ---- following / cutting ---- */
+  const w=winnerOf(cur,l),wc=cur[w],pw=w===pt;
+  const winners=lg.filter(c=>beats(c,wc,l));
+  const canFollow=lg.every(c=>c.s===l);
+  if(!canFollow&&T!==null&&lg.some(c=>c.s===T)&&!pw){
+    const tw2=lg.filter(c=>c.s===T),wt=winners.filter(c=>c.s===T);
+    return wt.length?lo(wt):lo(tw2)}
+  if(pw){
+    const sec=after===0||isM(wc);
+    if(!sec&&canFollow){const mw=winners.filter(isM);if(mw.length)return lo(mw)}
+    return canFollow?lo(lg):discard(lg)}
+  if(!winners.length)return canFollow?lo(lg):discard(lg);
+  const lowW=lo(winners);
+  if(after===0)return lowW;
+  if(!canFollow)return lowW;
+  const mw=winners.filter(isM);
+  if(mw.length)return lo(mw);
+  const rem=act.filter(q=>q!==p&&!cur[q]);
+  if(after===1){
+    if(rem[0]===pt)return lowW.r>=12?lo(lg):lowW;
+    return hi(winners)}
+  return lo(lg)
 }
 
 function flyIn(el,f){
@@ -2949,6 +3116,7 @@ async function blindTrump(p){
   const card=h[perm[Math.min(Math.max(+idx||0,0),h.length-1)]];
   blind={p,ph:"show",k:card.k};pr=null;info=`${N(p)} looked at the chosen card. The trump is secret.`;render();
   await sleep(3200);
+  {const bsc=document.querySelector("#blindShow .bs-card");if(bsc&&p===me)window._stashFrom=midRect(bsc.getBoundingClientRect(),38,54)}
   blind={p:-1,ph:"",k:-1};
   trump=card.s;trumpHidden=true;trumpRevealed=false;trumpHolder=p;trumpReqBy=-1;
   stashTrumpCardFromHand(p,card);trumpPickMode=false;pr=null;render();
@@ -2993,10 +3161,11 @@ function onMove(p,t,v){
     if(typeof v==="object"&&v!==null){const s=+v.s;if(!(s>=0&&s<4))return;val={s,hide:!!v.hide};}
     else {const s=+v;if(!(s>=0&&s<4))return;val={s,hide:true};}
   }
+  else if(t=="bonus"){v=+v;if(v!==0&&!((v===10||v===11)&&v>pr.hi))return;val=v}
   else if(t=="stashPick"){val=(hands[p]||[]).find(x=>x.k===+v)||(hands[p]||[])[0];if(!val)return}
   else if(t=="trumpMode"){val=(v==="blind")?"blind":"see"}
   else if(t=="blindPick"){v=+v;if(!(Number.isInteger(v)&&v>=0&&v<(hands[p]||[]).length))return;val=v}
-  else if(t=="card"){val=legalCards(hands[p],led).find(x=>x.k===+v);if(!val)return}
+  else if(t=="card"){val=legalCards(hands[p],led,p).find(x=>x.k===+v);if(!val)return}
   else if(t=="new")val=1;else return;
   const r=pend;pend=null;pr=null;r.res(val)
 }
@@ -3055,6 +3224,13 @@ async function getBid(p,high,force){
   if(occ[p]){pr={s:p,t:"bid",hi:high,f:force};render();b=await wait(p,"bid",()=>aiBid(hands[p],high))}
   else{render();await sleep(800);b=aiBid(hands[p],high)}
   return force&&!b?7:b
+}
+
+async function getBonus(p,high){
+  turn=p;info=`${N(p)}: bonus call?`;let b;
+  if(occ[p]){pr={s:p,t:"bonus",hi:high};render();b=await wait(p,"bonus",()=>aiBonus(hands[p],high))}
+  else{render();await sleep(700);b=aiBonus(hands[p],high)}
+  return b
 }
 
 let stashResolver = null;
@@ -3154,6 +3330,7 @@ async function getCard(p,lg){
     await sleep(400);
   }
   stopRevealWarningLoop();
+  lg=legalCards(hands[p],led,p);
   if(occ[p]){
     pr={s:p,t:"card"};
     const tok = Date.now() + "-" + p + "-" + (hands[p]||[]).length;
@@ -3186,7 +3363,7 @@ async function dealRemaining(){
 }
 
 async function round(){
-  forcedBid=false;restDealt=false;blind={p:-1,ph:"",k:-1};
+  forcedBid=false;restDealt=false;blind={p:-1,ph:"",k:-1};bonusVal=0;offSeat=-1;forceTrumpP=-1;voids=[new Set(),new Set(),new Set(),new Set()];
   deal();playedCards=[];trump=null;trumpHidden=false;trumpRevealed=false;trumpCardKey=null;trumpReqBy=-1;trumpHolder=-1;trumpStashed=false;trumpStashCard=null;trumpStashOwner=-1;trumpPickMode=false;bidTeam=-1;tw=[0,0];tp=[0,0,0,0];cur=[null,null,null,null];status=["","","",""];turn=-1;contract="";res=null;pr=null;led=null;
   info=`New hand. ${N(dealer)} deals, ${N((dealer+3)%4)} bids first.`;
   let redeals=0;
@@ -3217,13 +3394,32 @@ async function round(){
   }
   turn=-1;
   if(!restDealt)await dealRemaining();
+  /* ---- Bonus call phase (everyone sees all 13 cards) ---- */
+  bonusVal=0;offSeat=-1;let bonusP=-1;
+  {let bh=0;
+  for(let i=1;i<=4&&bh<11;i++){const p=(dealer+4-i)%4;if(p==hb)continue;const b=await getBonus(p,bh);
+    if(b){bh=b;bonusP=p;bonusVal=b}
+    status[p]=b?"Bonus "+b:"Pass";turn=-1;render();await sleep(350)}
+  status=["","","",""];}
   let lead=(hb+3)%4;
-  info=`${N(hb)} won the bid; ${N(lead)} (to their right) leads the first trick.`;render();await sleep(800);
-  for(let t=0;t<13;t++){cur=[null,null,null,null];led=null;
-  for(let i=0;i<4;i++){const p=(lead+4-i)%4,lg=legalCards(hands[p],led);const c=await getCard(p,lg);
-  hands[p]=hands[p].filter(x=>x!==c);cur[p]=c;if(c&&!playedCards.includes(c.k))playedCards.push(c.k);if(i==0)led=c.s;turn=-1;render()}
-  const w=winnerOf(cur,led);tw[w%2]++;tp[w]++;info=`${N(w)} takes the trick.`;status=["","","",""];status[w]="Trick";render();
-  await sleep(1100);anSend({t:"sweep",w});await sweep(w);status[w]="";lead=w}
+  if(bonusVal>0){
+    returnStashedTrumpCard();
+    trump=null;trumpHidden=false;trumpRevealed=false;trumpHolder=-1;trumpReqBy=-1;trumpCardKey=null;
+    bidder=bonusP;bidVal=bonusVal;bidTeam=bonusP%2;hb=bonusP;
+    if(bonusVal==10){offSeat=(bonusP+2)%4;hands[offSeat]=[];status[offSeat]="Off"}
+    contract=`🔥 <b>BONUS ${bonusVal}</b> by ${N(bonusP)}${bonusVal==10?` · ${N(offSeat)} sits out`:` · with partner ${N((bonusP+2)%4)}`} · Trump = suit of the first card`;
+    lead=bonusP;turn=-1;
+    info=`${N(bonusP)} called BONUS ${bonusVal} and leads. The first card's suit becomes the trump.`;render();await sleep(1200);fr=null;
+  } else {
+    info=`${N(hb)} won the bid; ${N(lead)} (to their right) leads the first trick.`;render();await sleep(800);
+  }
+  for(let t=0;t<13;t++){cur=[null,null,null,null];led=null;forceTrumpP=-1;
+  let first=true;for(let i=0;i<4;i++){const p=(lead+4-i)%4;if(p==offSeat)continue;const lg=legalCards(hands[p],led,p);const c=await getCard(p,lg);
+  hands[p]=hands[p].filter(x=>x!==c);cur[p]=c;if(c&&!playedCards.includes(c.k))playedCards.push(c.k);if(!first&&led!==null&&c.s!==led)voids[p].add(led);if(first)led=c.s;first=false;
+  if(bonusVal>0&&trump===null){trump=c.s;trumpHidden=false;trumpRevealed=true;trumpHolder=bonusP;contract=`🔥 <b>BONUS ${bonusVal}</b> by ${N(bonusP)} · Trump ${sym(trump)}`;info=`Trump is ${sym(trump)} (suit of ${N(bonusP)}'s first card).`}
+  turn=-1;render()}
+  const w=winnerOf(cur,led);tw[w%2]++;tp[w]++;info=`${N(w)} takes the trick.`;status=["","","",""];if(offSeat>=0)status[offSeat]="Off";status[w]="Trick";render();
+  await sleep(1100);anSend({t:"sweep",w});await sweep(w);status[w]="";lead=w;await sleep(RM()?0:260)}
   cur=[null,null,null,null];led=null;
   const bt=bidder%2,ot=1-bt,made=tw[bt]>=bidVal,need=Math.min(5,13-bidVal),db=made?(bidVal==13?16:bidVal):-bidVal,dd=tw[ot]>=need?need:-need;
   clearOnlineTimer();
@@ -3392,7 +3588,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
       if(autoPlayedKey === actKey) return;
       autoPlayedKey = actKey;
       clearOnlineTimer();
-      const lg = legalCards(hands[targetSeat] || [], led);
+      const lg = legalCards(hands[targetSeat] || [], led, targetSeat);
       const chosen = lg && lg.length ? aiPlay(targetSeat, lg, led) : null;
       if(chosen){
         if(host){
@@ -3413,7 +3609,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
   }, 1000);
 }
 
-const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ,bl:blind});
+const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ,bl:blind,bn:bonusVal,off:offSeat,ft:forceTrumpP});
 function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).catch(()=>{})}catch(e){}},100)}
 function apply(S){
   if(online && !host && room && room.myId) myPeer = room.myId;
@@ -3430,6 +3626,7 @@ function apply(S){
   playedCards=a(S.pc).map(Number);trump=S.tr==null?null:+S.tr;trumpHidden=!!S.thid;trumpRevealed=S.trev==null?!trumpHidden:!!S.trev;trumpReqBy=S.treq==null?-1:+S.treq;trumpHolder=S.thld==null?-1:+S.thld;trumpStashed=!!S.tst;trumpStashOwner=S.tso==null?-1:+S.tso;trumpStashCard=(trumpStashed&&S.tsh!=null&&+S.tsh>=0&&me===trumpStashOwner)?dec(+S.tsh):null;if(me!==trumpHolder)trumpCardKey=null;bidder=+S.bd||0;bidVal=+S.bv||0;bidTeam=S.bt==null?-1:+S.bt;tw=a(S.tw).map(Number);tp=a(S.tp).map(Number);while(tp.length<4)tp.push(0);scores=a(S.sc).map(Number);dealer=+S.dl||0;
   cur=a(S.c).map(k=>k<0?null:dec(+k));status=a(S.st).map(String);turn=S.tn==null?-1:+S.tn;info=safe(S.inf);contract=safe(S.ct);pr=S.pr||null;led=S.ld==null?null:+S.ld;
   nm=a(S.nm).map(n=>String(n).slice(0,16));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;occ=a(S.pl);blind=(S.bl&&typeof S.bl==="object")?S.bl:{p:-1,ph:"",k:-1};
+  bonusVal=+S.bn||0;offSeat=S.off==null?-1:+S.off;forceTrumpP=S.ft==null?-1:+S.ft;
   const i=occ.indexOf(myPeer);if(i>=0)me=i;render();
   if(!host && online && started && !res && pr && pr.t==="card"){
     const tok = `${pr.s}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}`;
