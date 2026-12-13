@@ -1494,7 +1494,6 @@ body.ingame .tricks b {
 .fly { position: fixed; z-index: 50; pointer-events: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  body::before { animation: drift 20s ease-in-out infinite alternate; }
   @keyframes drift { to { transform: translate(4%, 3%) scale(1.08); } }
   #hand .card { transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.14s; }
   #panel { animation: glassin 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -2687,12 +2686,21 @@ function render(){
     d.onclick=pickStash;
     d.onpointerup=pickStash;
     d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pickStash(e)};
-  } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;render()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;render()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
+  } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;renderTrumpBar()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;renderTrumpBar()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;renderTrumpBar()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
   row.appendChild(d)});
   if(blindBacks)drawBlindBacks(h,mine.length);
   if(oldPos.size&&!RM()&&!dg){h.querySelectorAll(".card[data-k]").forEach(e=>{const o=oldPos.get(e.dataset.k);if(!o||!e.animate||e.classList.contains("nw"))return;const n=e.getBoundingClientRect(),dx=o.left-n.left,dy=o.top-n.top;if(Math.abs(dx)<6&&Math.abs(dy)<14)return;e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:"none"}],{duration:300,easing:"cubic-bezier(.2,.8,.2,1)"})})}
   h.classList.toggle("dealing",dg);panel();renderBlindOverlay();
 
+  renderTrumpBar();
+  const reqActive = isTrumpRevealRequiredNow();
+  document.body.classList.toggle("trump-red-alert", !!reqActive);
+  try{fxAfter()}catch(e){}
+  segs();renderBubbles();if(host)bc()
+}
+
+function renderTrumpBar(){
+  const lg=pr&&pr.t=="card"&&pr.s==me?legalCards(hands[me]||[],led,me):null;
   const tb=$("trumpBar");if(tb){tb.innerHTML="";
     const box=document.createElement("div"),inf=document.createElement("div"),btns=document.createElement("div");
     box.className="tpanel";inf.className="tp-info";btns.className="tp-act";
@@ -2727,12 +2735,7 @@ function render(){
       box.appendChild(inf);if(btns.childElementCount)box.appendChild(btns);tb.appendChild(box);
     }
   }
-  const reqActive = isTrumpRevealRequiredNow();
-  document.body.classList.toggle("trump-red-alert", !!reqActive);
-  try{fxAfter()}catch(e){}
-  segs();renderBubbles();if(host)bc()
 }
-
 function add(parent,txt,fn,cls){const b=document.createElement("button");b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;parent.appendChild(b)}
 const clr=()=>{pk="";$("panel").innerHTML=""};
 
@@ -3655,8 +3658,10 @@ function startOnlineTurnTimer(targetSeat, turnToken){
 
 const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ,bl:blind,bn:bonusVal,off:offSeat,ft:forceTrumpP});
 function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).catch(()=>{})}catch(e){}},100)}
+let lastSnapKey="";
 function apply(S){
   if(online && !host && room && room.myId) myPeer = room.myId;
+  {let k="";try{k=myPeer+"|"+JSON.stringify(S)}catch(e){}if(k&&k===lastSnapKey&&started)return;lastSnapKey=k}
   const a=x=>Array.isArray(x)?x:[];
   if(typeof S.btAmt==="number" && S.btAmt!==betAmount){betAmount=S.btAmt;updateWalletUI();}
   if(typeof S.tPot==="number")tablePot=S.tPot;
