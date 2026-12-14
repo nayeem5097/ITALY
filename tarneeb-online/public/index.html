@@ -2142,6 +2142,57 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
 #blindShow { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 85; text-align: center; pointer-events: none; }
 #blindShow .bs-card .card { --cw: 112px; width: 112px; height: 161px; margin: 0 auto; }
 #blindShow .bs-txt { margin-top: 14px; padding: 8px 14px; border-radius: 12px; background: rgba(15,23,42,.95); border: 1px solid #f5b942; color: #fde68a; font: 700 14px/1.35 system-ui, sans-serif; }
+
+/* ---- Premium Audio Controls & Visualizer ---- */
+.snd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font: 700 12px/1 'Plus Jakarta Sans', sans-serif;
+  background: rgba(245, 185, 66, 0.14);
+  color: #fde68a;
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+.snd-btn.muted {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mut);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+.snd-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 11px;
+}
+.snd-bars i {
+  display: block;
+  width: 2px;
+  background: currentColor;
+  border-radius: 1px;
+  transition: height 0.15s ease;
+}
+.snd-bars i:nth-child(1) { height: 5px; }
+.snd-bars i:nth-child(2) { height: 10px; }
+.snd-bars i:nth-child(3) { height: 7px; }
+.snd-btn:not(.muted) .snd-bars i:nth-child(1) { animation: eq1 0.9s ease-in-out infinite alternate; }
+.snd-btn:not(.muted) .snd-bars i:nth-child(2) { animation: eq2 0.7s ease-in-out infinite alternate; }
+.snd-btn:not(.muted) .snd-bars i:nth-child(3) { animation: eq3 1.1s ease-in-out infinite alternate; }
+.snd-btn.muted .snd-bars i { height: 2px !important; opacity: 0.45; }
+@keyframes eq1 { from { height: 3px; } to { height: 10px; } }
+@keyframes eq2 { from { height: 11px; } to { height: 4px; } }
+@keyframes eq3 { from { height: 4px; } to { height: 9px; } }
+@media (max-width: 480px) {
+  .snd-btn { min-width: 30px; min-height: 26px; padding: 0 7px; font-size: 11px; }
+}
+
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -2151,6 +2202,7 @@ html.lite #hand .card { transition: transform .12s ease-out; will-change: transf
   <div class="wallet-pill" id="walletPill" title="Your Coin Balance">🪙 <b id="coinBal">1000</b></div>
   <div class="tgt"><span>Play to</span><button class="seg" data-t="31">31</button><button class="seg on" data-t="41">41</button></div>
   <button type="button" id="bBigTbl" class="seg" title="Move extra bars aside on small screens to maximize table size">Big Table</button>
+  <button type="button" id="bSound" class="snd-btn" title="Toggle Premium Sound Effects & Lounge Ambience" aria-label="Toggle Sound"><span class="snd-bars"><i></i><i></i><i></i></span><span id="sndLbl">SFX</span></button>
   <button type="button" id="bZoom" class="seg" title="Adjust table & card size for small screens" aria-label="Resize table and cards">100%</button>
   <details class="help">
     <summary aria-label="How to play">?</summary>
@@ -2339,6 +2391,420 @@ const N=p=>esc(nm[p]),V=p=>(p-me+4)%4,P=v=>(me+v)%4;
 const sym=s=>`<span class="${s%2?"r":""}">${SU[s]}</span>`;
 const sort=h=>h.sort((a,b)=>a.s-b.s||b.r-a.r);
 
+/* ============================================================================
+   PREMIUM CASINO SOUND ENGINE (Web Audio API Procedural Synthesis + Reverb)
+   - Zero external audio dependencies; ultra-low latency on mobile & desktop
+   - Includes Stereo Algorithmic Convolution Reverb, Filtered Noise Card Physics,
+     Velocity-Sensitive Table Slaps, Trick Sweeps, Bid Chimes, Bonus Fanfares,
+     Trump Reveal Stingers, Countdown Ticks, Coin/Pot Payouts, Quick Chat Pings,
+     and Optional Subtle Velvet Casino Lounge Ambience.
+   ============================================================================ */
+const SFX = (() => {
+  let ctx = null;
+  let master = null;
+  let sfxGain = null;
+  let ambGain = null;
+  let reverb = null;
+  let muted = false;
+  let unlocked = false;
+  let ambRunning = false;
+  let ambTimer = null;
+
+  try {
+    muted = localStorage.getItem("italy_sfx_muted") === "1";
+  } catch (e) {}
+
+  function createImpulseResponse(ac, duration = 1.35, decay = 2.6) {
+    const rate = ac.sampleRate;
+    const len = Math.floor(rate * duration);
+    const impulse = ac.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const env = Math.pow(1 - i / len, decay);
+        data[i] = (Math.random() * 2 - 1) * env * 0.55;
+      }
+    }
+    return impulse;
+  }
+
+  function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.88;
+
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = 1.0;
+
+      ambGain = ctx.createGain();
+      ambGain.gain.value = 0.045;
+
+      reverb = ctx.createConvolver();
+      reverb.buffer = createImpulseResponse(ctx, 1.4, 2.8);
+      const revSend = ctx.createGain();
+      revSend.gain.value = 0.24;
+
+      sfxGain.connect(master);
+      sfxGain.connect(revSend);
+      revSend.connect(reverb);
+      reverb.connect(master);
+
+      ambGain.connect(master);
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function noiseBuffer(ac, dur) {
+    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  function syncBtn() {
+    const btn = document.getElementById("bSound");
+    const lbl = document.getElementById("sndLbl");
+    if (btn) btn.classList.toggle("muted", muted);
+    if (lbl) lbl.textContent = muted ? "MUTE" : "SFX";
+  }
+
+  function setMuted(m) {
+    muted = !!m;
+    try { localStorage.setItem("italy_sfx_muted", muted ? "1" : "0"); } catch (e) {}
+    if (master && ctx) {
+      master.gain.setTargetAtTime(muted ? 0 : 0.88, ctx.currentTime, 0.03);
+    }
+    if (muted) stopAmbience();
+    else if (unlocked && typeof started !== "undefined" && started) startAmbience();
+    syncBtn();
+  }
+
+  function toggle() {
+    ensure();
+    unlocked = true;
+    setMuted(!muted);
+    if (!muted) {
+      play("uiClick", { pitch: 1.15 });
+      if (typeof started !== "undefined" && started) startAmbience();
+    }
+  }
+
+  // Subtle warm casino lounge chord pad when in-game
+  function startAmbience() {
+    if (muted || ambRunning) return;
+    const ac = ensure();
+    if (!ac) return;
+    ambRunning = true;
+    const chords = [
+      [130.81, 196.00, 246.94, 293.66], // Cmaj9
+      [110.00, 164.81, 220.00, 261.63], // Am7
+      [87.31,  130.81, 174.61, 220.00], // Fmaj7
+      [98.00,  146.83, 196.00, 246.94]  // G6
+    ];
+    let step = 0;
+    const triggerPad = () => {
+      if (!ambRunning || muted || !ctx) return;
+      const now = ctx.currentTime;
+      const notes = chords[step % chords.length];
+      step++;
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = idx === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+        filt.type = "lowpass";
+        filt.frequency.setValueAtTime(420, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(idx === 0 ? 0.22 : 0.12, now + 1.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 5.6);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(ambGain);
+        osc.start(now);
+        osc.stop(now + 5.8);
+      });
+    };
+    triggerPad();
+    ambTimer = setInterval(triggerPad, 5400);
+  }
+
+  function stopAmbience() {
+    ambRunning = false;
+    if (ambTimer) { clearInterval(ambTimer); ambTimer = null; }
+  }
+
+  // Tone helper with smooth ADSR
+  function tone(ac, { type = "sine", f0 = 440, f1 = null, dur = 0.2, delay = 0, gain = 0.18, pan = 0, wet = true }) {
+    const t0 = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t0);
+    if (f1 !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.015, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    if (ac.createStereoPanner && pan !== 0) {
+      const p = ac.createStereoPanner();
+      p.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t0);
+      osc.connect(g);
+      g.connect(p);
+      p.connect(wet ? sfxGain : master);
+    } else {
+      osc.connect(g);
+      g.connect(wet ? sfxGain : master);
+    }
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  // Filtered noise helper for crisp paper/felt physics
+  function noise(ac, { dur = 0.08, delay = 0, filterType = "bandpass", freq = 1800, q = 2.0, gain = 0.2, pan = 0 }) {
+    const t0 = ac.currentTime + delay;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer(ac, dur + 0.02);
+    const filt = ac.createBiquadFilter();
+    filt.type = filterType;
+    filt.frequency.setValueAtTime(freq, t0);
+    filt.Q.setValueAtTime(q, t0);
+
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    if (ac.createStereoPanner && pan !== 0) {
+      const p = ac.createStereoPanner();
+      p.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t0);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(p);
+      p.connect(sfxGain);
+    } else {
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(sfxGain);
+    }
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  function play(type, opts = {}) {
+    if (muted) return;
+    const ac = ensure();
+    if (!ac) return;
+    const pan = opts.pan || 0;
+    const pMult = opts.pitch || 1;
+
+    switch (type) {
+      case "uiClick":
+        tone(ac, { type: "triangle", f0: 680 * pMult, f1: 920 * pMult, dur: 0.055, gain: 0.11, pan });
+        break;
+
+      case "cardHover":
+        noise(ac, { dur: 0.032, filterType: "highpass", freq: 3400, q: 1.5, gain: 0.045, pan });
+        break;
+
+      case "cardDeal":
+        // Crisp linen card flick + airy slide
+        noise(ac, { dur: 0.065, filterType: "bandpass", freq: 2400 * pMult, q: 2.2, gain: 0.16, pan });
+        tone(ac, { type: "triangle", f0: 260 * pMult, f1: 140 * pMult, dur: 0.045, gain: 0.06, pan });
+        break;
+
+      case "riffle":
+        // Rapid 10-flutter mechanical casino riffle shuffle
+        for (let i = 0; i < 11; i++) {
+          const d = i * 0.026;
+          noise(ac, { dur: 0.035, delay: d, filterType: "bandpass", freq: 2100 + i * 90, q: 2.8, gain: 0.14 });
+          tone(ac, { type: "sine", f0: 320 + i * 18, f1: 180, dur: 0.025, delay: d, gain: 0.05 });
+        }
+        break;
+
+      case "cardPlay": {
+        // Airy whoosh followed by resonant felt thump & crisp snap
+        const isTrump = !!opts.isTrump;
+        const isHigh = !!opts.isHigh;
+        noise(ac, { dur: 0.09, filterType: "bandpass", freq: 1400, q: 1.2, gain: 0.13, pan });
+        noise(ac, { dur: 0.055, delay: 0.045, filterType: "bandpass", freq: isTrump ? 2900 : 2200, q: 2.4, gain: 0.22, pan });
+        // Felt table thump
+        tone(ac, { type: "sine", f0: isTrump ? 165 : 135, f1: 52, dur: 0.11, delay: 0.045, gain: isTrump ? 0.26 : 0.2, pan });
+        if (isTrump) {
+          // Subtle royal harmonic shimmer for trump cards
+          tone(ac, { type: "triangle", f0: 587.33, f1: 880, dur: 0.22, delay: 0.05, gain: 0.11, pan });
+        } else if (isHigh) {
+          tone(ac, { type: "sine", f0: 523.25, f1: 659.25, dur: 0.14, delay: 0.05, gain: 0.07, pan });
+        }
+        break;
+      }
+
+      case "trickWin": {
+        // Ascending velvet chime + 4-card gather whoosh
+        const usWon = opts.usWon !== false;
+        const notes = usWon ? [523.25, 659.25, 783.99, 1046.5] : [440, 523.25, 659.25];
+        notes.forEach((f, i) => {
+          tone(ac, { type: "triangle", f0: f, dur: 0.24, delay: i * 0.065, gain: usWon ? 0.14 : 0.09, pan });
+          tone(ac, { type: "sine", f0: f * 2, dur: 0.18, delay: i * 0.065, gain: usWon ? 0.045 : 0.025, pan });
+        });
+        for (let i = 0; i < 4; i++) {
+          noise(ac, { dur: 0.07, delay: 0.12 + i * 0.045, filterType: "bandpass", freq: 1900 + i * 180, q: 1.8, gain: 0.11, pan });
+        }
+        break;
+      }
+
+      case "bid": {
+        const val = opts.val || 7;
+        if (val === 0) {
+          // Soft muted pass tap
+          tone(ac, { type: "sine", f0: 330, f1: 246.94, dur: 0.14, gain: 0.1, pan });
+        } else {
+          // Escalating crystal bell tone based on bid height (7..13)
+          const step = Math.max(0, val - 7);
+          const base = 440 * Math.pow(1.06, step);
+          tone(ac, { type: "triangle", f0: base, dur: 0.22, gain: 0.15, pan });
+          tone(ac, { type: "sine", f0: base * 1.5, dur: 0.18, delay: 0.04, gain: 0.09, pan });
+        }
+        break;
+      }
+
+      case "trumpSelect":
+        // Majestic royal brass/bell chord
+        [392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
+          tone(ac, { type: "triangle", f0: f, dur: 0.36, delay: i * 0.04, gain: 0.14 });
+        });
+        noise(ac, { dur: 0.08, filterType: "bandpass", freq: 2600, q: 2.0, gain: 0.12 });
+        break;
+
+      case "trumpReveal":
+        // Dramatic stinger + shimmer sweep
+        tone(ac, { type: "sawtooth", f0: 220, f1: 440, dur: 0.28, gain: 0.09 });
+        [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+          tone(ac, { type: "triangle", f0: f, dur: 0.34, delay: 0.06 + i * 0.05, gain: 0.14 });
+        });
+        break;
+
+      case "trumpWarn":
+        // Urgent double alert pulse when reveal is demanded
+        tone(ac, { type: "sawtooth", f0: 520, f1: 460, dur: 0.12, gain: 0.11 });
+        tone(ac, { type: "sawtooth", f0: 660, f1: 580, dur: 0.14, delay: 0.14, gain: 0.12 });
+        break;
+
+      case "bonus":
+        // High-stakes fiery fanfare
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+          tone(ac, { type: "triangle", f0: f, dur: 0.35, delay: i * 0.055, gain: 0.16 });
+          tone(ac, { type: "sawtooth", f0: f * 0.5, dur: 0.32, delay: i * 0.055, gain: 0.05 });
+        });
+        break;
+
+      case "doublePot":
+        // Heavy casino chip stack clink + power swell
+        for (let i = 0; i < 5; i++) {
+          tone(ac, { type: "sine", f0: 2100 + i * 240, f1: 1600, dur: 0.08, delay: i * 0.035, gain: 0.12 });
+        }
+        tone(ac, { type: "triangle", f0: 293.66, f1: 587.33, dur: 0.3, delay: 0.05, gain: 0.15 });
+        break;
+
+      case "coins":
+        // Sparkling gold coin cascade
+        [1318.5, 1567.98, 2093.0, 2637.0, 3135.96].forEach((f, i) => {
+          tone(ac, { type: "sine", f0: f, f1: f * 1.03, dur: 0.22, delay: i * 0.055, gain: 0.13 });
+        });
+        break;
+
+      case "tick": {
+        const urgent = !!opts.urgent;
+        tone(ac, {
+          type: urgent ? "triangle" : "sine",
+          f0: urgent ? 980 : 740,
+          f1: urgent ? 620 : 520,
+          dur: urgent ? 0.09 : 0.05,
+          gain: urgent ? 0.15 : 0.07
+        });
+        break;
+      }
+
+      case "yourTurn":
+        // Gentle warm double-harp pluck notifying your turn
+        tone(ac, { type: "sine", f0: 587.33, dur: 0.18, gain: 0.11 });
+        tone(ac, { type: "sine", f0: 880.0, dur: 0.24, delay: 0.08, gain: 0.12 });
+        break;
+
+      case "chat":
+        tone(ac, { type: "sine", f0: 784, f1: 1046.5, dur: 0.11, gain: 0.1, pan });
+        break;
+
+      case "roundEnd":
+        if (opts.made) {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+            tone(ac, { type: "triangle", f0: f, dur: 0.35, delay: i * 0.08, gain: 0.15 })
+          );
+        } else {
+          [440, 392, 349.23, 293.66].forEach((f, i) =>
+            tone(ac, { type: "triangle", f0: f, dur: 0.32, delay: i * 0.09, gain: 0.13 })
+          );
+        }
+        break;
+
+      case "matchWin":
+        // Grand victory fanfare + coin shower
+        [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+          tone(ac, { type: "triangle", f0: f, dur: 0.42, delay: i * 0.09, gain: 0.18 });
+          tone(ac, { type: "sine", f0: f * 2, dur: 0.3, delay: i * 0.09, gain: 0.06 });
+        });
+        setTimeout(() => play("coins"), 480);
+        break;
+
+      case "matchLoss":
+        [392.0, 369.99, 349.23, 329.63, 261.63].forEach((f, i) =>
+          tone(ac, { type: "triangle", f0: f, dur: 0.38, delay: i * 0.11, gain: 0.14 })
+        );
+        break;
+    }
+  }
+
+  // Unlock WebAudio on first user gesture anywhere
+  ["pointerdown", "keydown", "touchstart"].forEach(ev => {
+    window.addEventListener(ev, () => {
+      if (!unlocked) {
+        unlocked = true;
+        ensure();
+        if (!muted && typeof started !== "undefined" && started) startAmbience();
+      }
+    }, { passive: true });
+  });
+
+  // Global tactile click sound for buttons & chips
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest && e.target.closest("button, .tchip, .bchip, .qbtn, summary");
+    if (btn && !btn.disabled && btn.id !== "bSound") {
+      play("uiClick", { pitch: btn.classList.contains("bchip") ? 1.25 : 1.0 });
+    }
+  }, true);
+
+  setTimeout(syncBtn, 0);
+  return { play, toggle, setMuted, startAmbience, stopAmbience, isMuted: () => muted };
+})();
+
+if (document.getElementById("bSound")) {
+  document.getElementById("bSound").onclick = () => SFX.toggle();
+}
+const seatPan = (p) => {
+  const v = V(p);
+  return v === 1 ? -0.65 : v === 3 ? 0.65 : 0;
+};
+
+
 /* ---- Advance Table Switcher ---- */
 function setTableTheme(theme){
   document.body.setAttribute("data-theme", theme);
@@ -2479,6 +2945,7 @@ if($("bRefill")){
   $("bRefill").onclick = ()=>{
     userCoins += 500;
     saveWallet();
+    SFX.play("coins");
     msg("Added +500 free bonus coins to your wallet!");
   };
 }
@@ -2504,6 +2971,7 @@ function collectMatchEntryBets(){
   matchBetPaid = true;
   playerCoins = [userCoins, 2500, 2500, 2500];
   tablePot = betAmount * 4;
+  SFX.play("coins");
   return true;
 }
 function settleMatchBetPayout(winningTeam){
@@ -2585,7 +3053,7 @@ function fxAfter(){
       const v=V(turn),av=document.querySelector(v==0?"#mine .av":`#seat${v} .av`);
       if(av&&av.animate)av.animate([{transform:"scale(1)"},{transform:"scale(1.22)"},{transform:"scale(1)"}],{duration:420,easing:"ease-out"});
       if(av&&av.animate)av.animate([{boxShadow:"0 0 0 0 rgba(245,192,74,.7)"},{boxShadow:"0 0 0 14px rgba(245,192,74,0)"}],{duration:650,easing:"ease-out"});
-      if(turn===me&&pr&&pr.t==="card"){const h=$("hand");if(h&&h.animate)h.animate([{transform:"translateY(14px)",opacity:.7},{transform:"none",opacity:1}],{duration:340,easing:"cubic-bezier(.2,.9,.3,1.1)"})}
+      if(turn===me&&pr&&pr.t==="card"){try{SFX.play("yourTurn")}catch(e){}const h=$("hand");if(h&&h.animate)h.animate([{transform:"translateY(14px)",opacity:.7},{transform:"none",opacity:1}],{duration:340,easing:"cubic-bezier(.2,.9,.3,1.1)"})}
     }
   }
   /* trump panel: animate only when its content really changes (it is rebuilt on every render) */
@@ -2665,7 +3133,7 @@ function render(){
   $("mest").innerHTML=(bidder==me&&bidTeam>=0&&trump!==null?`${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">${symL(trump)} (Hidden)</span> ${bidVal}`:`${symL(trump)} ${bidVal}`} · `:"")+esc(status[me]);$("mytr").textContent=tp[me];
   for(let v=0;v<4;v++){const p=P(v),sl=$("slot"+v),k=cur[p]?String(cur[p].k):"";
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
-  if(k&&!had){const src=v==0?(from||$("hand").getBoundingClientRect()):$("seat"+v).getBoundingClientRect();from=null;flyIn(sl.firstChild,src)}}}
+  if(k&&!had){const src=v==0?(from||$("hand").getBoundingClientRect()):$("seat"+v).getBoundingClientRect();from=null;flyIn(sl.firstChild,src,p,cur[p])}}}
   let it=res?resText():info;
   if(pr&&pr.s==me){if(pr.t=="card")it=led===null?"You lead. Play a card.":`Follow ${SU[led]} if you can.`;else if(pr.t=="bid")it=pr.f?"Everyone passed. If you pass, your bid is 7.":"Your turn to bid.";else if(pr.t=="bonus")it="Bonus call? 10, 11 or pass.";else if(pr.t=="trump"||pr.t=="trumpMode"||pr.t=="blindPick")it=""}
   const potTag = (tablePot > 0 && started) ? `<span class="pot-badge">Pot: ${tablePot.toLocaleString()} 🪙${handDoubleMult>1?" ("+handDoubleMult+"x)":""}</span>` : "";
@@ -2686,7 +3154,7 @@ function render(){
     d.onclick=pickStash;
     d.onpointerup=pickStash;
     d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pickStash(e)};
-  } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;renderTrumpBar()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;renderTrumpBar()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;renderTrumpBar()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
+  } else if(lg){if(lg.includes(c)){d.classList.add("ok");d.tabIndex=0;const pick=()=>{from=d.getBoundingClientRect();act("card",c.k)};d.onmouseenter=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;SFX.play("cardHover",{pitch:0.95+(i%5)*0.03});renderTrumpBar()}};d.onmouseleave=()=>{if(window._hovCard===c.k){window._hovCard=null;renderTrumpBar()}};d.onfocus=()=>{if(window._hovCard!==c.k){window._hovCard=c.k;renderTrumpBar()}};d.onclick=pick;d.onkeydown=e=>{if(e.key=="Enter"||e.key==" ")pick()}}else d.classList.add("no")}
   row.appendChild(d)});
   if(blindBacks)drawBlindBacks(h,mine.length);
   if(oldPos.size&&!RM()&&!dg){h.querySelectorAll(".card[data-k]").forEach(e=>{const o=oldPos.get(e.dataset.k);if(!o||!e.animate||e.classList.contains("nw"))return;const n=e.getBoundingClientRect(),dx=o.left-n.left,dy=o.top-n.top;if(Math.abs(dx)<6&&Math.abs(dy)<14)return;e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:"none"}],{duration:300,easing:"cubic-bezier(.2,.8,.2,1)"})})}
@@ -2848,6 +3316,7 @@ function returnStashedTrumpCard(){
   trumpCardKey=null;
 }
 function triggerTrumpReveal(byWho){
+  try{SFX.play("trumpReveal")}catch(e){}
   if(trump===null||!trumpHidden||trumpRevealed)return false;
   const rq=trumpReqBy;
   trumpRevealed=true;
@@ -2972,7 +3441,12 @@ function aiPlay(p,lg,l){
   return lo(lg)
 }
 
-function flyIn(el,f){
+function flyIn(el,f,pSeat,cardObj){
+  try{
+    const isTr = !!(cardObj && isTrumpActive() && cardObj.s === trump);
+    const isHi = !!(cardObj && cardObj.r >= 13);
+    SFX.play("cardPlay", { pan: typeof pSeat === "number" ? seatPan(pSeat) : 0, isTrump: isTr, isHigh: isHi });
+  }catch(e){}
   if(!el||!f||RM())return;const t=el.getBoundingClientRect();
   const dx=f.left+f.width/2-t.left-t.width/2, dy=f.top+f.height/2-t.top-t.height/2;
   const side=dx>=0?1:-1;
@@ -2992,6 +3466,7 @@ function flyIn(el,f){
 }
 
 async function sweep(w){
+  try{ SFX.play("trickWin", { usWon: (w % 2) === (me % 2), pan: seatPan(w) }); }catch(e){}
   if(RM())return;const v=V(w),tgt=$(v==0?"hand":"seat"+v),to=tgt.getBoundingClientRect();
   const els=[0,1,2,3].map(q=>$("slot"+q).firstChild).filter(Boolean);
   const as=els.map((el,i)=>{const r=el.getBoundingClientRect();
@@ -3023,7 +3498,7 @@ async function dealShow(n,shuf,dlr){
   if(RM())return;
   const d=$("dlr"),dk=$("deck"),sv=$("dsvg"),hd=sv.querySelector("#dhead");let ha=0;if(hd)hd.style.transform="rotate(0deg)";d.hidden=false;
   d.animate([{opacity:0,transform:"translateY(10px)"},{opacity:1,transform:"none"}],{duration:250});await sleep(250);
-  if(shuf){$("hl").animate([{transform:"translateX(0) rotate(0)"},{transform:"translateX(-16px) rotate(-10deg)"},{transform:"translateX(8px) rotate(0)"}],{duration:380,iterations:3,easing:"ease-in-out"});
+  if(shuf){try{SFX.play("riffle")}catch(e){};$("hl").animate([{transform:"translateX(0) rotate(0)"},{transform:"translateX(-16px) rotate(-10deg)"},{transform:"translateX(8px) rotate(0)"}],{duration:380,iterations:3,easing:"ease-in-out"});
   $("hr").animate([{transform:"translateX(0) rotate(0)"},{transform:"translateX(16px) rotate(10deg)"},{transform:"translateX(-8px) rotate(0)"}],{duration:380,iterations:3,easing:"ease-in-out"});
   sv.animate([{transform:"translateY(0)"},{transform:"translateY(-4px)"},{transform:"translateY(0)"}],{duration:380,iterations:3});await sleep(1150)}
   const f=dk.getBoundingClientRect();
@@ -3043,7 +3518,7 @@ async function dealShow(n,shuf,dlr){
         {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.72)`,opacity:op*.9,offset:1}
       ],{duration:430,delay,easing:"cubic-bezier(.25,.85,.3,1)",fill:"both"});
       a.onfinish=()=>el.remove();return el};
-    fly(.3,50,true);fly(1,0,false);
+    fly(.3,50,true);fly(1,0,false);try{SFX.play("cardDeal",{pan:v===1?-0.55:v===3?0.55:0,pitch:0.94+(c%4)*0.04})}catch(e){}
     if(v!=0){const av=tgtEl.querySelector(".av");
       if(av&&av.animate)setTimeout(()=>av.animate([{transform:"scale(1)"},{transform:"scale(1.09)"},{transform:"scale(1)"}],{duration:220,easing:"ease-out"}),380)}
     {const ta=[0,90,180,-90][v],dl=((ta-ha+540)%360)-180,from=ha;ha+=dl;if(hd){hd.animate([{transform:`rotate(${from}deg)`},{transform:`rotate(${ha}deg)`}],{duration:110,fill:"forwards",easing:"ease-out"});hd.style.transform=`rotate(${ha}deg)`}
@@ -3144,6 +3619,7 @@ function startRevealWarningLoop(){
       return;
     }
     revealWarnCount++;
+    try{SFX.play("trumpWarn")}catch(e){}
     const bang = revealWarnCount % 2 === 0 ? "🚨" : "⚠️";
     info = `${bang} Warning: ${N(trumpReqBy)} requested to reveal trump! No card can be played until you click "Reveal Trump"!`;
     if(typeof render === "function") render();
@@ -3186,6 +3662,7 @@ function handleTrumpAction(p,t,v){
       }
       handDoubleMult = 2;
       tablePot += betAmount * 4;
+      try{SFX.play("doublePot")}catch(e){}
       info = `🔥 ${N(p)} DOUBLED the table stakes! Total Pot is now ${tablePot.toLocaleString()} 🪙!`;
       render();
     }
@@ -3423,10 +3900,12 @@ async function round(){
   }
   let high=0,hb=-1;
   for(let i=1;i<=4;i++){const p=(dealer+4-i)%4,force=i==4&&hb<0;const b=await getBid(p,high,force);if(force)forcedBid=true;
+  try{SFX.play("bid",{val:b,pan:seatPan(p)})}catch(e){}
   if(b){high=b;hb=p}status[p]=b?"Bid "+b:"Pass";contract=hb>=0?`Highest bid: <b>${high}</b> by ${N(hb)}`:"";turn=-1;render()}
   bidder=hb;bidVal=high;bidTeam=hb%2;status=["","","",""];
   contract=`${N(hb)} won the bid with <b>${high}</b>.`;
   const tChoice=await getTrump(hb);
+  try{SFX.play("trumpSelect")}catch(e){}
   trump=tChoice.s;trumpHidden=!!tChoice.hide;trumpRevealed=!trumpHidden;trumpHolder=hb;trumpReqBy=-1;
   if(trumpHidden&&!trumpStashed){
     const h=hands[hb]||[];
@@ -3450,6 +3929,7 @@ async function round(){
   status=["","","",""];}
   let lead=(hb+3)%4;
   if(bonusVal>0){
+    try{SFX.play("bonus")}catch(e){}
     returnStashedTrumpCard();
     trump=null;trumpHidden=false;trumpRevealed=false;trumpHolder=-1;trumpReqBy=-1;trumpCardKey=null;
     bidder=bonusP;bidVal=bonusVal;bidTeam=bonusP%2;hb=bonusP;
@@ -3470,13 +3950,15 @@ async function round(){
   cur=[null,null,null,null];led=null;
   const bt=bidder%2,ot=1-bt,made=tw[bt]>=bidVal,need=Math.min(5,13-bidVal),db=made?(bidVal==13?16:bidVal):-bidVal,dd=tw[ot]>=need?need:-need;
   clearOnlineTimer();
-  scores[bt]+=db;scores[ot]+=dd;res={bt,bv:bidVal,bk:tw[bt],made,db,need,ok:tw[ot],dd};turn=-1;render()
+  scores[bt]+=db;scores[ot]+=dd;res={bt,bv:bidVal,bk:tw[bt],made,db,need,ok:tw[ot],dd};turn=-1;
+  try{SFX.play("roundEnd",{made:(bt===me%2)?made:!made})}catch(e){}
+  render()
 }
 
 function waitNext(){
   return new Promise(r=>{const o=(scores[0]>=target||scores[1]>=target)&&scores[0]!==scores[1];
   if(!o){nx=true;render();setTimeout(()=>{nx=false;dealer=(dealer+3)%4;r()},4500);return}
-  ow=scores[0]>scores[1]?0:1;pr={s:0,t:"new"};pend={p:0,t:"new",res:()=>{scores=[0,0];dealer=0;pr=null;ow=-1;collectMatchEntryBets();r()},bot:()=>1};render()})
+  ow=scores[0]>scores[1]?0:1;try{SFX.play(ow===(me%2)?"matchWin":"matchLoss")}catch(e){};pr={s:0,t:"new"};pend={p:0,t:"new",res:()=>{scores=[0,0];dealer=0;pr=null;ow=-1;collectMatchEntryBets();r()},bot:()=>1};render()})
 }
 
 async function hostLoop(){
@@ -3497,6 +3979,7 @@ let chatBubbles = ["","","",""], chatTimers = [null,null,null,null], turnSec = 0
 
 function showBubble(seatIdx, text){
   if(seatIdx < 0 || seatIdx > 3) return;
+  try{SFX.play("chat",{pan:seatPan(seatIdx)})}catch(e){}
   chatBubbles[seatIdx] = text;
   if(chatTimers[seatIdx]) clearTimeout(chatTimers[seatIdx]);
   chatTimers[seatIdx] = setTimeout(()=>{ chatBubbles[seatIdx] = ""; renderBubbles(); }, 3200);
@@ -3629,6 +4112,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
     }
     onlineLeft -= 1;
     if(onlineLeft < 0) onlineLeft = 0;
+    if(onlineLeft > 0 && onlineLeft <= 5) try{SFX.play("tick",{urgent:onlineLeft<=3})}catch(e){}
     updateTimerBadge();
     if(onlineLeft === 0){
       const actKey = `${turnToken}-${targetSeat}`;
@@ -3868,7 +4352,7 @@ async function rtm(asHost = true){
 }
 
 const NOROOM="Online multiplayer room could not be initialized. Check your internet connection or try again.";
-function showGame(){$("lobby").hidden=true;$("game").hidden=false;started=true;document.body.classList.add("ingame");initQuickChat();renderBubbles()}
+function showGame(){$("lobby").hidden=true;$("game").hidden=false;started=true;document.body.classList.add("ingame");initQuickChat();renderBubbles();try{SFX.startAmbience()}catch(e){}}
 const SEAT_LABEL={0:"Host · Team A",2:"Partner · Team A",1:"Opponent · Team B",3:"Opponent · Team B"};
 function seatRowsHTML(pl,names,mePeer,canPick){
   return [0,2,1,3].map(i=>{
