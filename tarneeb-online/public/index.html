@@ -2255,6 +2255,9 @@ body.ingame .trick > div { --tw: var(--twc); }
 #hostStatusBanner .hs-dot{width:9px;height:9px;border-radius:50%;background:#fb7185;box-shadow:0 0 0 4px rgba(251,113,133,.15);flex:none;animation:hsPulse 1.1s infinite}
 #hostStatusBanner.back .hs-dot{background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.15);animation:none}
 #hostStatusBanner .hs-copy{flex:1}#hostStatusBanner strong{display:block;font-size:12.5px;letter-spacing:.02em}#hostStatusBanner small{display:block;color:inherit;opacity:.86;font-size:11px;font-weight:600;margin-top:2px}
+.seat-state{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:1px 5px;border-radius:6px;font:800 9px/1.35 'Plus Jakarta Sans',system-ui,sans-serif;vertical-align:middle}
+.seat-state.offline{color:#fecdd3;background:rgba(225,29,72,.2);border:1px solid rgba(251,113,133,.55)}
+.seat-state.bot{color:#fde68a;background:rgba(217,119,6,.2);border:1px solid rgba(245,185,66,.55)}\n.pill:has(.seat-state){max-width:126px;overflow:visible}
 @keyframes hsPulse{50%{opacity:.35;transform:scale(.82)}}
 </style>
 </head>
@@ -2651,9 +2654,21 @@ try{const a=localStorage.getItem("italy_avatar");if(a&&a.length<20000&&AVOK.test
 const avHtml=p=>{const a=avs[p]||(p===me?myAv:null);return a?`<img class="pf" alt="" src="${a}">`:AV};
 const symL=s=>`<span style="color:${s%2?"#fb7185":"#fff"}">${SU[s]}</span>`;
 
+function playerNameHTML(p){
+  const raw=String(nm[p]||"");
+  const isBot=/🤖/.test(raw), isOffline=/📴/.test(raw);
+  const clean=raw.replace(/\\s*(🤖|📴)\\s*/gu,"").trim();
+  // Seat 0 is the original host. Guests infer its live/offline state from the
+  // host heartbeat timer; after takeover the snapshot's 🤖 marker takes over.
+  const hostOffline=(p===0&&!host&&online&&started&&hostStatusMode==="offline");
+  const hostBot=(p===0&&!host&&online&&started&&hostStatusMode==="bot");
+  const label=hostBot||isBot?'<span class="seat-state bot" title="Computer playing">🤖 BOT</span>':
+              hostOffline||isOffline?'<span class="seat-state offline" title="Player offline">📴 OFFLINE</span>':"";
+  return `${esc(clean||"Player")} ${label}`;
+}
 function seatHTML(p,v){
   const n=Math.min(hands[p].length,9);let fan="";for(let i=0;i<n;i++)fan+=`<i style="transform:rotate(${(i-(n-1)/2)*8}deg)"></i>`;
-  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}">${avHtml(p)}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[p])}</div><div class="bdg">${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
+  return `<div class="fan ${v==2?"navy":"red"}">${fan}</div><div class="av ${p%2==me%2?"us":"th"}${turn==p?" on":""}">${avHtml(p)}${p==dealer?'<b class="dd">D</b>':""}</div><div class="pill">${playerNameHTML(p)}</div><div class="bdg">${bidder==p&&bidTeam>=0&&trump!==null?`<span>${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">?</span> ${bidVal}`:`${symL(trump)} ${bidVal}`}</span>`:""}</div>${betAmount>0&&started?`<div class="bet-pill-tag">🪙 ${betAmount}</div>`:""}<em>${esc(status[p])}</em>`
 }
 
 function resText(){
@@ -2913,7 +2928,7 @@ function render(){
   }
   $("contract").innerHTML=contract+(bidTeam>=0?` · Defenders need <b>${Math.min(5,13-bidVal)}</b><br>Tricks this hand: Us <b>${tw[mt]}</b> · Them <b>${tw[1-mt]}</b>`:"");
   for(let v=1;v<4;v++){const p=P(v),e=$("seat"+v);e.className="seat "+["","s-l","s-t","s-r"][v];e.innerHTML=seatHTML(p,v)}
-  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}">${avHtml(me)}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[me]||"You")}</div>`;
+  $("mine").innerHTML=`<div class="av us${turn==me?" on":""}">${avHtml(me)}${dealer==me?'<b class="dd">D</b>':""}</div><div class="pill">${playerNameHTML(me)||"You"}</div>`;
   $("mest").innerHTML=(bidder==me&&bidTeam>=0&&trump!==null?`${(trumpHidden&&!trumpRevealed)?`<span style="color:#fde68a">${symL(trump)} (Hidden)</span> ${bidVal}`:`${symL(trump)} ${bidVal}`} · `:"")+esc(status[me]);$("mytr").textContent=tp[me];
   for(let v=0;v<4;v++){const p=P(v),sl=$("slot"+v),k=cur[p]?String(cur[p].k):"";
   if(sl.dataset.k!==k){const had=sl.dataset.k;sl.dataset.k=k;sl.innerHTML=cur[p]?cardHTML(cur[p]):"";
@@ -4155,7 +4170,10 @@ function seatPeer(peer,name,cid,back){
     else if(offl[s])reclaim(s,peer,null);
     return}
   s=cid?seatCid.indexOf(cid):-1;
-  if(s>0){if(back)reclaim(s,peer,clean||null);return}
+  if(s>0){
+    if(back)reclaim(s,peer,clean||null);
+    return;
+  }
   s=[2,1,3].find(i=>!occ[i]&&!seatCid[i]);if(s==null)return;
   occ[s]=peer;seatCid[s]=cid||null;baseNm[s]=clean||"Friend";nm[s]=baseNm[s];offl[s]=false;miss[s]=0;lastSeen[peer]=Date.now();
   if(!started)lobbyHost();bc()
@@ -4223,8 +4241,14 @@ function refreshHostStatus(){
   const age=Math.max(0,Date.now()-lastRealSt),rk=successorRank();
   if(age>9000){
     const takeoverAt=rk>=0?12000+rk*4000:12000;
-    if(age>=takeoverAt+2500)updateHostStatus("bot");
+    const nextMode=age>=takeoverAt+2500?"bot":"offline";
+    const oldMode=hostStatusMode;
+    if(nextMode==="bot")updateHostStatus("bot");
     else updateHostStatus("offline",Math.max(1,Math.ceil((takeoverAt-age)/1000)));
+    if(oldMode!==hostStatusMode)render();
+  }else if(hostStatusMode==="offline"||hostStatusMode==="bot"){
+    updateHostStatus("");
+    render();
   }
 }
 function attachFriend(r){
@@ -4237,8 +4261,10 @@ function attachFriend(r){
     else if(hostStatusMode==="back"&&Date.now()>hostStatusHideAt)updateHostStatus("");
     myPeer=r.myId||((r.peers().find(p=>p.isMe)||{}).peer);
     if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){
-      if(seated&&started)wantBack=false;seated=false;
-      if(!started){msg("Connected. Waiting for a seat. The table may be full.");return}
+      // A missing peer ID in the new host's snapshot does not mean the player
+      // gave up their seat: rejoin is keyed by the persistent client ID (CID).
+      seated=false;
+      if(!started){msg("Connected. Waiting for a seat.");return}
       if(S.go==1){try{apply(S)}catch(e){}if(/old host went offline|host.*offline|computer plays the host/i.test(String(S.inf||"")))updateHostStatus("bot");showAway(!wantBack)}
       return}
     seated=true;showAway(false);
@@ -4261,6 +4287,7 @@ async function connectFriend(c){
 }
 $("bJoin").onclick=async()=>{
   const c=$("code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");if(c.length<3)return msg("Enter the table code first.");
+  wantBack=true;
   msg("Connecting to the online room… this can take up to 10 seconds.");
   try{await connectFriend(c)}catch(e){
     const sx=loadSess();
@@ -4271,7 +4298,7 @@ $("bJoin").onclick=async()=>{
   msg("Looking for the table…")
 };
 async function rejoin(){
-  if(rejoining||host||!sessCode||rejoinTries>=120)return;
+  if(rejoining||host||!sessCode)return;
   rejoining=true;rejoinTries++;lastRejoinAt=Date.now();
   if(started){const inf=$("info");if(inf)inf.textContent="Connection lost. Reconnecting to your table…"}
   try{await connectFriend(sessCode)}catch(e){}
@@ -4352,7 +4379,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!host&&on
 (function(){
   const sess=loadSess(),box=$("rejoinBox");if(!sess||!box)return;
   $("rejoinCode").textContent=String(sess.c).toUpperCase();box.hidden=false;
-  $("bRejoin").onclick=()=>{$("code").value=String(sess.c).toUpperCase();$("bJoin").onclick()};
+  $("bRejoin").onclick=()=>{wantBack=true;$("code").value=String(sess.c).toUpperCase();$("bJoin").onclick()};
   $("bForget").onclick=()=>{clearSess();box.hidden=true};
 })();
 document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{if(!host)return;target=+b.dataset.t;segs();if(started)render()});
