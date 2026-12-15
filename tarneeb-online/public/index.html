@@ -2249,6 +2249,14 @@ body.ingame .trick > div { --tw: var(--twc); }
   body.ingame #info, body.ingame.big-table #info { font-size: 12.5px; padding: 6px 10px; }
 }
 </style>
+<style>
+#hostStatusBanner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:10px;right:10px;z-index:180;display:none;align-items:center;gap:9px;padding:10px 13px;border-radius:13px;background:linear-gradient(135deg,rgba(69,10,10,.97),rgba(30,15,25,.97));border:1px solid rgba(251,113,133,.85);box-shadow:0 8px 26px rgba(0,0,0,.5);color:#ffe4e6;font:700 12px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;backdrop-filter:blur(12px)}
+#hostStatusBanner.show{display:flex}#hostStatusBanner.back{background:linear-gradient(135deg,rgba(6,78,59,.97),rgba(15,23,42,.97));border-color:#34d399;color:#d1fae5}
+#hostStatusBanner .hs-dot{width:9px;height:9px;border-radius:50%;background:#fb7185;box-shadow:0 0 0 4px rgba(251,113,133,.15);flex:none;animation:hsPulse 1.1s infinite}
+#hostStatusBanner.back .hs-dot{background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.15);animation:none}
+#hostStatusBanner .hs-copy{flex:1}#hostStatusBanner strong{display:block;font-size:12.5px;letter-spacing:.02em}#hostStatusBanner small{display:block;color:inherit;opacity:.86;font-size:11px;font-weight:600;margin-top:2px}
+@keyframes hsPulse{50%{opacity:.35;transform:scale(.82)}}
+</style>
 </head>
 <body data-theme="royal-emerald">
 <div class="app">
@@ -4192,16 +4200,46 @@ function showAway(on){
   document.body.appendChild(b);
   $("bBack").onclick=()=>{wantBack=true;friendJn();b.querySelector("span").textContent="Taking your seat back…"};
 }
+let hostStatusMode="",hostStatusHideAt=0;
+function updateHostStatus(mode,seconds=0){
+  let b=$("hostStatusBanner");
+  if(!b){b=document.createElement("div");b.id="hostStatusBanner";b.innerHTML='<span class="hs-dot"></span><span class="hs-copy"><strong></strong><small></small></span>';document.body.appendChild(b)}
+  if(!mode){b.classList.remove("show","back");hostStatusMode="";return}
+  hostStatusMode=mode;b.classList.add("show");b.classList.toggle("back",mode==="back");
+  const title=b.querySelector("strong"),sub=b.querySelector("small");
+  if(mode==="offline"){
+    title.textContent="HOST IS OFFLINE";
+    sub.textContent=seconds>0?`Waiting for host… computer takes over in about ${seconds}s.`:"Connection to host lost. Waiting for another player to take over…";
+  }else if(mode==="bot"){
+    title.textContent="HOST DISCONNECTED · BOT PLAYING";
+    sub.textContent="The host’s seat is being played by the computer. The host can rejoin and reclaim the seat.";
+  }else{
+    title.textContent="HOST IS BACK ONLINE";
+    sub.textContent="The host has rejoined the table and reclaimed their seat.";
+  }
+}
+function refreshHostStatus(){
+  if(host||!online||!started||!sessCode){updateHostStatus("");return}
+  const age=Math.max(0,Date.now()-lastRealSt),rk=successorRank();
+  if(age>9000){
+    const takeoverAt=rk>=0?12000+rk*4000:12000;
+    if(age>=takeoverAt+2500)updateHostStatus("bot");
+    else updateHostStatus("offline",Math.max(1,Math.ceil((takeoverAt-age)/1000)));
+  }
+}
 function attachFriend(r){
   room=r;online=true;host=false;myPeer=r.myId||null;hostPeer=null;seated=false;wantBack=true;lastSt=Date.now();if(!lastRealSt)lastRealSt=Date.now();
   r.on("st",m=>{
     if(room!==r)return;
-    if(hostPeer&&m.peer!==hostPeer)return;const S=m.data;if(!S||!S.go)return;hostPeer=m.peer;lastSt=Date.now();lastRealSt=Date.now();rejoinTries=0;if(S.go==1){try{lastSnap=JSON.parse(JSON.stringify(S))}catch(e){}}
+    if(hostPeer&&m.peer!==hostPeer)return;const S=m.data;if(!S||!S.go)return;const hadHostGap=Date.now()-lastRealSt>9000;hostPeer=m.peer;lastSt=Date.now();lastRealSt=Date.now();rejoinTries=0;if(S.go==1){try{lastSnap=JSON.parse(JSON.stringify(S))}catch(e){}}
+    if(started&&S.go===1&&(hadHostGap||(/is back!$/i.test(String(S.inf||""))&&["offline","bot"].includes(hostStatusMode)))){updateHostStatus("back");hostStatusHideAt=Date.now()+5500}
+    else if(/old host went offline|host.*offline|computer plays the host/i.test(String(S.inf||""))){updateHostStatus("bot")}
+    else if(hostStatusMode==="back"&&Date.now()>hostStatusHideAt)updateHostStatus("");
     myPeer=r.myId||((r.peers().find(p=>p.isMe)||{}).peer);
     if(!Array.isArray(S.pl)||S.pl.indexOf(myPeer)<0){
       if(seated&&started)wantBack=false;seated=false;
       if(!started){msg("Connected. Waiting for a seat. The table may be full.");return}
-      if(S.go==1){try{apply(S)}catch(e){}showAway(!wantBack)}
+      if(S.go==1){try{apply(S)}catch(e){}if(/old host went offline|host.*offline|computer plays the host/i.test(String(S.inf||"")))updateHostStatus("bot");showAway(!wantBack)}
       return}
     seated=true;showAway(false);
     if(S.go==2){matchBetPaid=false;matchPayoutDone=false;try{localStorage.removeItem("italy_paid")}catch(e){}lobbyFriend(S);return}
@@ -4308,7 +4346,7 @@ async function resumeHost(){
   }catch(err){console.error("Resume error:",err);await sleep(500)}
   hostLoop()
 }
-setInterval(()=>{if(host||!online||!sessCode)return;if(Date.now()-lastSt>9000&&Date.now()-lastRejoinAt>8000)rejoin()},3000);
+setInterval(()=>{if(host||!online||!sessCode)return;refreshHostStatus();if(Date.now()-lastSt>9000&&Date.now()-lastRejoinAt>8000)rejoin()},1000);
 window.addEventListener("online",()=>{if(!host&&online&&sessCode&&Date.now()-lastRejoinAt>3000)rejoin()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!host&&online&&sessCode&&Date.now()-lastSt>6000&&Date.now()-lastRejoinAt>3000)rejoin()});
 (function(){
