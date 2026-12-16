@@ -2322,6 +2322,25 @@ body.ingame .app{display:block!important;overflow:visible!important;max-width:76
 .adm-fresh .card{animation:admPop .32s cubic-bezier(.2,.8,.2,1)}
 .adm-game .tbar{margin:0 0 10px}
 .adm-game .dock{position:static;margin-top:6px}
+
+.adm-board{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:". top ." "left tbl right" ". bot .";gap:6px;align-items:center}
+.ab-top{grid-area:top}.ab-left{grid-area:left}.ab-tbl{grid-area:tbl;min-width:0}.ab-right{grid-area:right}.ab-bot{grid-area:bot}
+.adm-board .arenawrap{height:min(56dvh,500px)}
+.adm-hz{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:5px 6px;container-type:inline-size}
+.adm-hz.v{container-type:normal;padding:5px 4px}
+.adm-hz.turn{border-color:#f5b942;box-shadow:0 0 16px rgba(245,185,66,.4)}
+.adm-hh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;justify-content:center}
+.adm-hh b{font:800 12px 'Plus Jakarta Sans',system-ui;color:#fff;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-hh span{font:600 10px 'Plus Jakarta Sans',system-ui;color:#94a3b8}
+.adm-cards{display:flex}.adm-cards .card{margin:0}
+.adm-cards.h{justify-content:center;--hw:min(50px,calc(100cqw / 7.8))}
+.adm-cards.h .card{--cw:var(--hw);width:var(--cw);height:calc(var(--hw)*1.44);font-size:calc(var(--hw)*.34)}
+.adm-cards.h .card+.card{margin-left:calc(var(--hw)*-.46)}
+.adm-cards.v{flex-direction:column;align-items:center;--hw:clamp(30px,8.6vw,46px)}
+.adm-cards.v .card{--cw:var(--hw);width:var(--cw);height:calc(var(--hw)*1.44);font-size:calc(var(--hw)*.34)}
+.adm-cards.v .card+.card{margin-top:calc(var(--hw)*-.92)}
+.adm-hz.v .adm-kick{padding:2px 5px;font-size:9px}
+.adm-game .dock{margin-top:2px}
 </style></head>
 <body class="ingame big-table" data-theme="royal-emerald"><div class="app">
 <div class="adm-top"><div class="adm-logo">👑</div><h1>ADMIN PANEL</h1><span id="st" class="adm-pill"></span><button class="ghost" id="out" hidden style="min-height:0;padding:5px 11px;font-size:12px">Logout</button></div>
@@ -2350,11 +2369,9 @@ function tableHTML(d){const S=d.snap;if(d.gone||!S)return `<div class="adm-card 
  const stash=S.tsh>=0&&S.thid&&!S.trev?`<span class="s">Stashed card: ${RL[S.tsh%15]||S.tsh%15}${SU[Math.floor(S.tsh/15)]}</span>`:"";
  let h=`<div class="adm-stats"><div class="adm-stat"><small>Score (A – B)</small><b>${sc[0]} – ${sc[1]}</b></div><div class="adm-stat"><small>Target</small><b>${S.tg||"—"}</b></div><div class="adm-stat"><small>Bid</small><b>${S.bv||"—"}</b>${S.bv?`<span class="s">${esc(nm[S.bd]||"")}</span>`:""}</div><div class="adm-stat"><small>Trump</small><b>${trV}</b><span class="s">${trS}</span>${stash}</div><div class="adm-stat"><small>Tricks this hand (A – B)</small><b>${tw[0]} – ${tw[1]}</b></div></div>`;
  const slot=i=>c[i]>=0?cardHTML(c[i]):"";
- h+=`<div class="adm-game">${TBAR}<div class="arenawrap"><div class="arena"><div class="seat s-t">${seatInner(S,2,2)}</div><div class="seat s-l">${seatInner(S,1,1)}</div><div class="seat s-r">${seatInner(S,3,3)}</div><div class="frame">${'<i class="cn tl">♥</i><i class="cn tr">♥</i><i class="cn bl">♣</i><i class="cn br">♣</i><i class="cn bc">♠</i>'}<div class="board2"><div class="trick"><div class="s2">${slot(2)}</div><div class="s1">${slot(1)}</div><div class="s3">${slot(3)}</div><div class="s0">${slot(0)}</div></div></div></div></div></div>
- <div class="dock"><div class="mine"><div class="av us${S.tn===0?" on":""}">${AV}${S.dl===0?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[0]||"-")}</div></div></div>
- <div class="adm-note">${esc(String(S.inf||"").replace(/<[^>]*>/g,"")).slice(0,160)}</div></div>`;
- h+='<div class="adm-hands">'+[0,1,2,3].map(p=>{const hand=sortH((S.h||[])[p]||[]),on=S.tn===p||(S.pr&&S.pr.s===p&&S.pr.t!=="new"),pid=pl[p],act=S.pr&&S.pr.s===p?PR[S.pr.t]||"":"";
-  return `<div class="adm-hand ${on?"turn":""}"><div class="adm-hh"><b>${esc(nm[p]||"-")}</b><span>Team ${p%2?"B":"A"} · ${(S.tp||[])[p]||0} tricks${on&&act?" · "+act:""}</span>${S.ts===p&&S.tl>0?`<span class="adm-turn ${S.tl<=5?"low":""}">${S.tl}</span>`:""}${pid&&p>0&&pid!=="offline-host"?`<button class="ghost adm-kick" data-kick="${esc(pid)}" style="margin-left:auto">Remove</button>`:""}</div><div class="adm-cards">${hand.length?hand.map(cardHTML).join(""):'<span class="adm-sub">No cards</span>'}</div></div>`}).join("")+'</div>';
+ const hnd=p=>{const hand=sortH((S.h||[])[p]||[]),on=S.tn===p||(S.pr&&S.pr.s===p&&S.pr.t!=="new"),pid=pl[p],vert=p===1||p===3,act=S.pr&&S.pr.s===p?PR[S.pr.t]||"":"";
+  return `<div class="adm-hz ${vert?"v":"h"} ${on?"turn":""}"><div class="adm-hh">${vert?"":`<b>${esc(nm[p]||"-")}</b>`}<span>${(S.tp||[])[p]||0} tricks${!vert&&on&&act?" · "+act:""}</span>${S.ts===p&&S.tl>0?`<span class="adm-turn ${S.tl<=5?"low":""}">${S.tl}</span>`:""}${pid&&p>0&&pid!=="offline-host"?`<button class="ghost adm-kick" data-kick="${esc(pid)}">Remove</button>`:""}</div><div class="adm-cards ${vert?"v":"h"}">${hand.length?hand.map(cardHTML).join(""):'<span class="adm-sub">No cards</span>'}</div></div>`};
+ h+=`<div class="adm-game">${TBAR}<div class="adm-board"><div class="ab-top">${hnd(2)}</div><div class="ab-left">${hnd(1)}</div><div class="ab-tbl"><div class="arenawrap"><div class="arena"><div class="seat s-t">${seatInner(S,2,2)}</div><div class="seat s-l">${seatInner(S,1,1)}</div><div class="seat s-r">${seatInner(S,3,3)}</div><div class="frame"><i class="cn tl">♥</i><i class="cn tr">♥</i><i class="cn bl">♣</i><i class="cn br">♣</i><i class="cn bc">♠</i><div class="board2"><div class="trick"><div class="s2">${slot(2)}</div><div class="s1">${slot(1)}</div><div class="s3">${slot(3)}</div><div class="s0">${slot(0)}</div></div></div></div></div></div></div><div class="ab-right">${hnd(3)}</div><div class="ab-bot"><div class="dock"><div class="mine"><div class="av us${S.tn===0?" on":""}">${AV}${S.dl===0?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[0]||"-")}</div></div></div>${hnd(0)}</div></div><div class="adm-note">${esc(String(S.inf||"").replace(/<[^>]*>/g,"")).slice(0,160)}</div></div>`;
  return h}
 function renderRoom(d){
  const head=`<div class="adm-row" style="margin:0 2px 12px"><button class="ghost" id="back" style="min-height:0;padding:7px 13px;font-size:13px">← All tables</button><span class="adm-name">TABLE ${esc(room.toUpperCase())}</span><span class="adm-pill on" id="ago"></span></div>`;
@@ -2366,8 +2383,8 @@ function renderRoom(d){
  document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=async()=>{if(confirm("Remove this player from the table?"))await api("/admin/api/kick?name="+encodeURIComponent(room)+"&id="+encodeURIComponent(b.dataset.kick),{method:"POST"})});tickAgo()}
 function tickAgo(){const el=$("#ago");if(!el||!lastAt)return;const s=Math.max(0,(Date.now()-lastAt)/1000);el.textContent=s<1.5?"Live":Math.round(s)+"s ago"}
 setInterval(tickAgo,700);
-function renderList(L){$("#st").textContent="LIVE · "+L.length+(L.length===1?" table":" tables");$("#st").className="adm-pill on";
- $("#m").innerHTML=L.length?L.map(r=>`<div class="adm-card adm-row"><div><span class="adm-name">${esc(r.name.toUpperCase())}</span><span class="adm-tag ${r.go==1?"live":""}">${r.solo?"VS COMPUTER":(r.go==1?"IN GAME":"LOBBY")}</span><div class="adm-sub">${r.online} online${r.names&&r.names.length?" · "+esc(r.names.join(", ")):""}</div></div><button data-r="${esc(r.name)}">Watch live</button></div>`).join(""):'<div class="adm-card adm-empty">No tables are running right now</div>';
+function renderList(L){L=L.filter(r=>!r.solo);$("#st").textContent="LIVE · "+L.length+(L.length===1?" table":" tables");$("#st").className="adm-pill on";
+ $("#m").innerHTML=L.length?L.map(r=>`<div class="adm-card adm-row"><div><span class="adm-name">${esc(r.name.toUpperCase())}</span><span class="adm-tag ${r.go==1?"live":""}">${r.go==1?"IN GAME":"LOBBY"}</span><div class="adm-sub">${r.online} online${r.names&&r.names.length?" · "+esc(r.names.join(", ")):""}</div></div><button data-r="${esc(r.name)}">Watch live</button></div>`).join(""):'<div class="adm-card adm-empty">No tables are running right now</div>';
  document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{room=b.dataset.r;live()})}
 async function api(p,o){const r=await fetch(p,Object.assign({headers:{"x-admin-key":key},cache:"no-store"},o));if(r.status===401||r.status===429){logout(r.status===429?"Too many wrong attempts. Try again in 1 minute.":"Wrong password");throw 0}if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json()}
 function login(msg){if(ctl)ctl.abort();ctl=null;$("#out").hidden=true;$("#st").textContent="";$("#st").className="adm-pill";
