@@ -3048,9 +3048,9 @@ function panel(){
   if(pr.t=="bid"){p.innerHTML=`<p>${pr.f?"Everyone passed. As dealer, you can bid higher, or pass and your bid is 7.":"Your bid: how many of the 13 tricks will your team take?"}</p><div class='btns'></div>`;const b=p.lastChild;
   for(let n=Math.max(7,pr.hi+1);n<=13;n++)add(b,n,()=>{clr();act("bid",n)});add(b,"Pass",()=>{clr();act("bid",0)},"ghost")}
   else if(pr.t=="bonus"){
-    p.innerHTML=`<p>🔥 <b>Bonus call?</b> You now see all 13 cards.<br><b>Bonus 11</b>: you and your partner play and take 11 tricks.<br><b>Bonus 10</b>: only you play, your partner sits out, and you take 10 tricks.<br><small>The suit of your first card becomes the trump.</small></p><div class='btns'></div>`;const b=p.lastChild;
-    if(pr.hi<10)add(b,"Bonus 10",()=>{clr();act("bonus",10)});
-    if(pr.hi<11)add(b,"Bonus 11",()=>{clr();act("bonus",11)});
+    p.innerHTML=`<p>🔥 <b>Bonus call?</b></p><div class='btns'></div>`;const b=p.lastChild;
+    if(pr.hi<10)add(b,"Bonus 10 · 1 hand",()=>{clr();act("bonus",10)});
+    if(pr.hi<11)add(b,"Bonus 11 · 2 hands",()=>{clr();act("bonus",11)});
     add(b,"No Bonus",()=>{clr();act("bonus",0)},"ghost")}
   else if(pr.t=="trump"){
     p.innerHTML=`<p>You won the bid. Choose trump suit &amp; mode:</p>
