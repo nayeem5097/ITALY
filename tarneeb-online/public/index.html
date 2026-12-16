@@ -589,8 +589,6 @@ body.ingame { overflow: hidden; height: 100dvh; }
   background:
     repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
     repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px),
-    linear-gradient(90deg, transparent 0 49.6%, rgba(255, 245, 200, 0.06) 50%, transparent 50.4% 100%),
-    linear-gradient(180deg, transparent 0 49.6%, rgba(255, 245, 200, 0.06) 50%, transparent 50.4% 100%),
     radial-gradient(ellipse at 50% 34%, var(--felt-light) 0%, var(--felt-mid) 58%, var(--felt-dark) 100%);
   box-shadow:
     inset 0 0 0 2.5px var(--gold-mid),
@@ -2256,6 +2254,42 @@ body.ingame .trick > div { --tw: var(--twc); }
   body.ingame .s3, body.ingame.big-table .s3 { right: max(14%, 56px); }
   body.ingame #info, body.ingame.big-table #info { font-size: 12.5px; padding: 6px 10px; }
 }
+
+/* ===== v18 fixes: symmetric card slots, taller table, text scale ===== */
+body.ingame .trick{--sx:calc(var(--tw)*1.05);--sy:calc(var(--tw)*.8)}
+body.ingame .trick>div.s0,body.ingame .trick>div.s1,body.ingame .trick>div.s2,body.ingame .trick>div.s3{
+  top:50%!important;left:50%!important;right:auto!important;bottom:auto!important}
+body.ingame .trick>div.s2{transform:translate(-50%,-50%) translateY(calc(var(--sy)*-1))!important}
+body.ingame .trick>div.s0{transform:translate(-50%,-50%) translateY(var(--sy))!important}
+body.ingame .trick>div.s1{transform:translate(-50%,-50%) translateX(calc(var(--sx)*-1))!important}
+body.ingame .trick>div.s3{transform:translate(-50%,-50%) translateX(var(--sx))!important}
+@media (max-height:779px),(min-width:481px){
+  body.ingame .arena,body.ingame.big-table .arena{
+    width:min(97vw,520px);
+    height:min(98cqh,calc(min(97vw,520px) * .95),520px)}}
+body.ingame .pill{font-size:calc(9px*var(--ts,1))!important;max-width:calc(56px*var(--ts,1))!important;padding:1px calc(5px*var(--ts,1))!important}
+body.ingame .bdg b,body.ingame .bdg span{font-size:calc(9.5px*var(--ts,1))!important}
+body.ingame #info{font-size:calc(11.5px*var(--ts,1))!important}
+body.ingame #panel p{font-size:calc(12.5px*var(--ts,1))!important}
+body.ingame #panel button{font-size:calc(14px*var(--ts,1))!important}
+body.ingame .seat{width:calc(56px*var(--ts,1))!important}
+
+/* v19: hand area keeps the height of 2 rows from the start, so dealing 13 cards never shrinks the table */
+body.ingame #hand{box-sizing:border-box;min-height:calc(var(--hw)*2.2 + 8px);justify-content:flex-end}
+@media (max-width:380px),(max-height:700px){
+  html body.ingame #hand,html body.ingame.big-table #hand{--hw:calc(clamp(54px,min(10.8dvh,14.8vw),82px)*var(--zscale)*1.0)!important}
+}
+
+/* v20: small phones only - compact score box + hidden-trump bar so the table gets more height */
+@media (max-width:380px),(max-height:700px){
+  body.ingame .dia{zoom:.82}
+  body.ingame .tpanel{margin:2px auto;padding:3px 8px;gap:6px;border-radius:10px}
+  body.ingame .tp-info b{font-size:11.5px;line-height:1.15}
+  body.ingame .tp-info small{font-size:9.5px;margin-top:0}
+  body.ingame .tpanel .tp-act{gap:3px}
+  body.ingame .tpanel .tp-act button{min-height:26px;padding:0 9px;font-size:11px;border-radius:8px}
+  body.ingame .tpanel .tp-dbl{min-height:22px;font-size:10px}
+}
 </style>
 </head>
 <body data-theme="royal-emerald">
@@ -2433,7 +2467,7 @@ const SU=["♠","♥","♣","♦"],RL={11:"J",12:"Q",13:"K",14:"A"};
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const RM=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LITE=(()=>{try{return matchMedia("(hover: none), (pointer: coarse), (max-width: 820px)").matches}catch(e){return false}})();if(LITE)document.documentElement.classList.add("lite");
-const AUTO_LIMIT=2;
+const AUTO_LIMIT=1;const PROMPT_LIMIT=15;
 let forcedBid=false,restDealt=false,blind={p:-1,ph:"",k:-1};
 const GHOST="offline-host";let hostMsg="",hostMsgId=0,_lastHi=null,hostSilent=false,graceUntil=0,lastSilentAt=0;
 let phase="",curLead=-1,nextLead=-1,trickCounted=false,trickSwept=false,lastSnap=null,lastRealSt=0,takingOver=false,emitFail=0;
@@ -2483,7 +2517,12 @@ function autoZoomValue(){
   const z = Math.min(w / 340, h / 640);
   return Math.round(Math.max(0.6, Math.min(1.8, z)) * 100) / 100;
 }
-function applyAutoZoom(){
+function applyTextScale(){
+  const vv=window.visualViewport,w=(vv&&vv.width)||innerWidth,h=(vv&&vv.height)||innerHeight;
+  const t=(w<=360||h<=640)?0.84:((w>=400&&h>=780)?1.2:1);
+  document.body.style.setProperty("--ts",String(t))}
+addEventListener("resize",()=>applyTextScale());try{applyTextScale()}catch(e){}
+function applyAutoZoom(){applyTextScale();
   if(document.body.getAttribute("data-zoom") !== "auto") return;
   document.body.style.setProperty("--zscale", String(autoZoomValue()));
 }
@@ -2941,7 +2980,7 @@ function render(){
   (blindBacks?[]:mine).forEach((c,i)=>{if(i%7==0){row=document.createElement("div");row.className="row";h.appendChild(row)}
   const t=document.createElement("div");t.innerHTML=cardHTML(c);const d=t.firstChild;d.dataset.k=c.k;if(fr&&fr.has(c.k)&&!trumpPickMode)d.classList.add("nw");
   if(trump!==null&&trumpHidden&&!trumpRevealed&&me===trumpHolder&&trumpCardKey!==null&&c.k===trumpCardKey)d.classList.add("secret-trump");
-  if(trumpPickMode||(pend&&pend.p===me&&pend.t==="stashPick")||(!host&&pr&&pr.t==="stashPick"&&pr.s===me)){
+  if((trumpPickMode&&pr&&pr.t==="stashPick"&&pr.s===me)||(pend&&pend.p===me&&pend.t==="stashPick")||(!host&&pr&&pr.t==="stashPick"&&pr.s===me)){
     if(!stashSuitOk(mine,c)){d.classList.add("no")}else{
     d.classList.add("ok");d.tabIndex=0;
     const pickStash=(ev)=>{
@@ -2973,7 +3012,7 @@ function render(){
       if(me===trumpHolder&&(trumpReqBy>=0||canHolderSelfReveal(me))){
         title=trumpReqBy>=0?`${N(trumpReqBy)} asked you to reveal the trump`:"Your trump is hidden";
         if(trumpReqBy>=0)box.classList.add("alert");
-        add(btns,"👁 REVEAL TRUMP",()=>act("reveal",1),"tp-main");
+        add(btns,"REVEAL TRUMP",()=>act("reveal",1),"tp-main");
       } else if(canRequestReveal(me)&&trumpReqBy!==me){
         title="Trump is hidden";
         add(btns,"🙋 REQUEST REVEAL",()=>act("reqReveal",1),"tp-main tp-alt");
@@ -3005,7 +3044,7 @@ const clr=()=>{pk="";$("panel").innerHTML=""};
 function panel(){
   const p=$("panel");let key="";
   if(pr&&pr.t!="card"&&(pr.s==me||pr.t=="new"))key=JSON.stringify(pr)+ow;
-  if(key===pk)return;pk=key;p.innerHTML="";if(!key)return;
+  if(key===pk&&p.childElementCount)return;pk=key;p.innerHTML="";if(!key)return;
   if(pr.t=="bid"){p.innerHTML=`<p>${pr.f?"Everyone passed. As dealer, you can bid higher, or pass and your bid is 7.":"Your bid: how many of the 13 tricks will your team take?"}</p><div class='btns'></div>`;const b=p.lastChild;
   for(let n=Math.max(7,pr.hi+1);n<=13;n++)add(b,n,()=>{clr();act("bid",n)});add(b,"Pass",()=>{clr();act("bid",0)},"ghost")}
   else if(pr.t=="bonus"){
@@ -3393,7 +3432,20 @@ async function blindTrump(p){
 }
 
 /* ---- host-side game engine ---- */
-const wait=(p,t,bot)=>new Promise(r=>{pend={p,t,res:r,bot}});
+const wait=(p,t,bot)=>new Promise(r=>{const o={p,t,res:r,bot};pend=o;promptTimer(o)});
+function promptRing(o){
+  clearOnlineTimer();if(!started||res)return;
+  onlineLeft=PROMPT_LIMIT;ringSeat=o.p;ringTotal=PROMPT_LIMIT;ringStart=Date.now();onlineTimerKey="prompt";updateTimerBadge();
+  const id=setInterval(()=>{
+    if(pend!==o||!started||res){clearInterval(id);if(onlineTimerId===id)clearOnlineTimer();return}
+    onlineLeft=Math.max(0,onlineLeft-1);updateTimerBadge()},1000);
+  onlineTimerId=id}
+function promptTimer(o){
+  if(!o||o.t==="card"||o.t==="new")return;
+  try{promptRing(o)}catch(e){}
+  setTimeout(()=>{if(pend!==o)return;const i=o.p;pend=null;pr=null;try{clr()}catch(e){}
+    try{info=`${N(i)} ran out of time. The computer plays for them.`}catch(e){}
+    o.res(o.bot());if(i>0)onAutoMiss(i);try{render()}catch(e){}},PROMPT_LIMIT*1000)}
 
 let revealWarnTimer = null, revealWarnCount = 0;
 function isTrumpRevealRequiredNow(){
@@ -3506,6 +3558,7 @@ function stashSuitOf(){return(pr&&pr.t==="stashPick"&&typeof pr.suit==="number")
 function stashSuitOk(h,c){const su=stashSuitOf();if(su===null)return true;return !(h||[]).some(x=>x.s===su)||c.s===su}
 let stashResolver = null;
 function completeStashPick(cardKey){
+  if(!pend||pend.p!==me||pend.t!=="stashPick")return false;
   const k = +cardKey;
   const h = hands[me] || [];
   const chosen = h.find(c => c.k === k) || null;
@@ -3549,13 +3602,13 @@ async function getTrump(p){
       render();
       const pickedCard=await new Promise(r=>{
         stashResolver = r;
-        pend={p,t:"stashPick",res:(val)=>{
+        const _o={p,t:"stashPick",res:(val)=>{
           stashResolver = null;
           r(val);
         },bot:()=>{
           const h=hands[p]||[];
           return h.find(c=>c.s===chosen.s)||h[0]||null;
-        }};
+        }};pend=_o;promptTimer(_o);
       });
       trumpPickMode=false;
       pr=null;
@@ -3888,7 +3941,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
   ringSeat = targetSeat; ringTotal = ONLINE_TURN_LIMIT; ringStart = Date.now();
   updateTimerBadge();
   onlineTimerId = setInterval(()=>{
-    if(!started || res || !pr || pr.t !== "card" || pr.s !== targetSeat){
+    if(!started || res || !pr || pr.t === "new" || pr.s !== targetSeat){
       clearOnlineTimer();
       return;
     }
@@ -3896,6 +3949,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
     if(onlineLeft < 0) onlineLeft = 0;
     updateTimerBadge();
     if(onlineLeft === 0){
+      if(pr.t !== "card") return;
       const actKey = `${turnToken}-${targetSeat}`;
       if(autoPlayedKey === actKey) return;
       autoPlayedKey = actKey;
@@ -3922,7 +3976,7 @@ function startOnlineTurnTimer(targetSeat, turnToken){
 }
 
 const snap=()=>({go:started?1:2,btAmt:betAmount,tPot:tablePot,hMult:handDoubleMult,h:hands.map(h=>h.map(c=>c.k)),pc:playedCards,tr:trump,thid:trumpHidden?1:0,trev:trumpRevealed?1:0,treq:trumpReqBy,thld:trumpHolder,tst:trumpStashed?1:0,tsh:trumpStashCard?trumpStashCard.k:-1,tso:trumpStashOwner,bd:bidder,bv:bidVal,bt:bidTeam,tw,tp,sc:scores,dl:dealer,c:cur.map(c=>c?c.k:-1),st:status,tn:turn,inf:info,ct:contract,pr,ld:led,nm,rs:res,nx:nx?1:0,ow,tg:target,dg:dg?1:0,fr:fr?[...fr]:null,pl:occ,bl:blind,bn:bonusVal,off:offSeat,ft:forceTrumpP,tl:onlineTimerId?onlineLeft:0,ts:onlineTimerId?ringSeat:-1,hm:hostMsg,hi:hostMsgId,ph:phase,cl:curLead,nl:nextLead,tcn:trickCounted?1:0,tsw:trickSwept?1:0,ck:seatCid});
-function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).then(()=>{emitFail=0}).catch(e=>{const m=String(e&&e.message);if(/emit (403|404|409)/.test(m)&&++emitFail>=4&&started)demoteSelf()})}catch(e){}},100)}
+function bc(){if(!online||!host||!room||bcT)return;bcT=setTimeout(()=>{bcT=null;try{room.emit("st",snap()).then(()=>{emitFail=0}).catch(e=>{const m=String(e&&e.message);if(/emit (403|404|409)/.test(m)&&++emitFail>=4&&started)demoteSelf()})}catch(e){}},30)}
 function apply(S){
   if(S&&S.hi){if(_lastHi!==null&&S.hi!==_lastHi&&!host){info=String(S.hm||"").replace(/^👑\s*/,"");try{SFX.play("join")}catch(e){}}_lastHi=S.hi}else if(_lastHi===null)_lastHi=0;
   hostSilent=false;
@@ -3942,8 +3996,8 @@ function apply(S){
   nm=a(S.nm).map(n=>String(n).slice(0,16));res=S.rs||null;nx=!!S.nx;ow=S.ow==null?-1:+S.ow;target=+S.tg||41;dg=!!S.dg;fr=S.fr?new Set(a(S.fr)):null;occ=a(S.pl);blind=(S.bl&&typeof S.bl==="object")?S.bl:{p:-1,ph:"",k:-1};
   bonusVal=+S.bn||0;offSeat=S.off==null?-1:+S.off;forceTrumpP=S.ft==null?-1:+S.ft;
   const i=occ.indexOf(myPeer);if(i>=0)me=i;render();
-  if(!host && online && started && !res && pr && pr.t==="card"){
-    const tok = `${pr.s}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}`;
+  if(!host && online && started && !res && pr && pr.t!=="new" && pr.s>=0){
+    const tok = `${pr.s}-${pr.t}-${(hands[pr.s]||[]).length}-${cur.filter(Boolean).length}-${pr.hi||0}-${bonusVal}`;
     if(onlineTimerId&&onlineTimerKey!==tok) clearOnlineTimer();
     if(!onlineTimerId){ startOnlineTurnTimer(pr.s, tok); onlineTimerKey = tok; }
     if(S.ts===pr.s && typeof S.tl==="number" && S.tl>0 && Math.abs(S.tl-onlineLeft)>1){
@@ -4270,7 +4324,7 @@ $("bJoin").onclick=async()=>{
   msg("Connecting to the online room… this can take up to 10 seconds.");
   try{await connectFriend(c)}catch(e){
     const sx=loadSess();
-    if(e&&e.message==="Table not found"&&sx&&String(sx.c).toLowerCase()===c&&(window._jtry=(window._jtry||0)+1)<=8){msg("Looking for the table… another player is taking over as host. Retrying…");return setTimeout(()=>$("bJoin").onclick(),4000)}
+    if(e&&e.message==="Table not found"&&sx&&String(sx.c).toLowerCase()===c&&(window._jtry=(window._jtry||0)+1)<=20){msg("Looking for the table… another player is taking over as host. Retrying…");return setTimeout(()=>$("bJoin").onclick(),2000)}
     return msg(e&&e.message==="noroom"?NOROOM:"Couldn’t join that table ("+esc((e&&(e.code||e.message))||"unknown error")+"). Try again.")}
   window._jtry=0;
   const rb=$("rejoinBox");if(rb)rb.hidden=true;
@@ -4281,13 +4335,13 @@ async function rejoin(){
   rejoining=true;rejoinTries++;lastRejoinAt=Date.now();if(started)lastSilentAt=Date.now();
   if(started){const inf=$("info");if(inf)inf.textContent="Connection lost. Reconnecting to your table…"}
   try{await connectFriend(sessCode)}catch(e){}
-  try{const rk=successorRank();if(rk>=0&&started&&lastSnap&&Date.now()-lastRealSt>9000+rk*3000)await takeOver()}catch(e){console.error(e)}
+  try{const rk=successorRank();if(rk>=0&&started&&lastSnap&&Date.now()-lastRealSt>4500+rk*1200)await takeOver()}catch(e){console.error(e)}
   rejoining=false
 }
 setInterval(()=>{
   if(host||!online||!started||takingOver||rejoining||!lastSnap||!sessCode)return;
   const rk=successorRank();if(rk<0)return;
-  if(Date.now()-lastRealSt>7000+rk*2500){lastSilentAt=Date.now();takeOver().catch(()=>{})}
+  if(Date.now()-lastRealSt>4000+rk*1200){lastSilentAt=Date.now();takeOver().catch(()=>{})}
 },1000);
 function successorRank(){
   const S=lastSnap;if(!S||!Array.isArray(S.pl)||!(me>=1))return -1;
@@ -4325,7 +4379,7 @@ async function takeOver(){
     occ=nOcc;nm=nNm;baseNm=nBase;seatCid=nCid;
     avs=rot(avs);avs[0]=myAv;
     offl=[false,false,false,false];miss=[0,0,0,0];lastSeen={};
-    for(let i=1;i<4;i++)if(occ[i])lastSeen[occ[i]]=Date.now()+15000;graceUntil=Date.now()+25000;
+    for(let i=1;i<4;i++)if(occ[i])lastSeen[occ[i]]=Date.now()+3000;graceUntil=Date.now()+8000;
     const gi=occ.indexOf(GHOST);if(gi>0){lastSeen[GHOST]=0;offl[gi]=true;miss[gi]=0}
     const oldHostName=gi>0?(baseNm[gi]||"Host"):"Host";hostMsg=`👑 ${oldHostName} (host) went offline.  ${nick()||"You"} is now the host`;hostMsgId=Date.now();
     bidder=(bidder-k+4)%4;dealer=(dealer-k+4)%4;
@@ -4361,8 +4415,8 @@ async function resumeHost(){
   hostLoop()
 }
 setInterval(()=>{if(host||!online||!sessCode)return;
-  if(started&&lastRealSt&&!hostSilent&&Date.now()-lastRealSt>5000&&Array.isArray(nm)){hostSilent=true;lastSilentAt=Date.now();const hn=String(nm[0]||"Host").replace(/\s*(📴|🤖)\s*$/u,"");nm[0]=hn+" 📴";info=`${hn} (the host) went offline. Handing the table over to another player…`;try{render()}catch(e){}}
-  if(Date.now()-lastSt>9000&&Date.now()-lastRejoinAt>8000)rejoin()},3000);
+  if(started&&lastRealSt&&!hostSilent&&Date.now()-lastRealSt>3000&&Array.isArray(nm)){hostSilent=true;lastSilentAt=Date.now();const hn=String(nm[0]||"Host").replace(/\s*(📴|🤖)\s*$/u,"");nm[0]=hn+" 📴";info=`${hn} (the host) went offline. Handing the table over to another player…`;try{render()}catch(e){}}
+  if(Date.now()-lastSt>3500&&Date.now()-lastRejoinAt>3000)rejoin()},1000);
 window.addEventListener("online",()=>{if(!host&&online&&sessCode&&Date.now()-lastRejoinAt>3000)rejoin()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!host&&online&&sessCode&&Date.now()-lastSt>6000&&Date.now()-lastRejoinAt>3000)rejoin()});
 (function(){
@@ -4372,15 +4426,18 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!host&&on
   $("bForget").onclick=()=>{clearSess();box.hidden=true};
 })();
 document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{if(!host)return;target=+b.dataset.t;segs();if(started)render()});
-setInterval(()=>{if(host&&online&&started)bc()},3000);
+setInterval(()=>{if(host&&online&&started)bc()},1500);
 setInterval(()=>{if(host&&online&&!started&&room)bc()},2000);
+setInterval(()=>{
+  if(host&&started&&pend&&["trumpMode","trump","blindPick"].includes(pend.t)&&(!pr||pr.t!==pend.t)){pr={s:pend.p,t:pend.t};pk="";try{render()}catch(e){}}
+},700);
 setInterval(()=>{
   if(!host||!online||!room)return;const now=Date.now();
   for(let i=1;i<4;i++){const pe=occ[i];if(!pe)continue;const ls=(pe in lastSeen)?lastSeen[pe]:now;
     if(!offl[i]&&now-ls>9000)setOffline(i);
     else if(offl[i]&&now-ls<4000){offl[i]=false;nm[i]=baseNm[i]||nm[i];render()}}
   if(started&&pend&&pend.p>0&&occ[pend.p]&&offl[pend.p]&&pend.t!=="card"&&pend.t!=="new"){
-    if(offPend!==pend){offPend=pend;offAt=now+ONLINE_TURN_LIMIT*1000}
+    if(offPend!==pend){offPend=pend;offAt=now+4000}
     else if(now>offAt){const r=pend,i=r.p;pend=null;pr=null;offPend=null;r.res(r.bot());onAutoMiss(i)}
   }
 },1000);
