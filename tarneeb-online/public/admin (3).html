@@ -1,0 +1,39 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<style>:root{color-scheme:dark;--g:#f5b942}*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#0b1220;color:#e2e8f0}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:#111a2e;border-bottom:1px solid #26334d}h1{font-size:16px;margin:0;color:var(--g);letter-spacing:.1em;flex:1}
+input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#16213a;color:#e2e8f0}button{cursor:pointer;background:var(--g);color:#1a1204;border:0;font-weight:700}button.g{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
+main{padding:14px;max-width:900px;margin:auto}.card{background:#111a2e;border:1px solid #26334d;border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.seat h3{margin:0 0 4px;font-size:14px}.hand{font:700 17px monospace;line-height:1.6;word-break:break-word}
+.r{color:#fb7185}.b{color:#e2e8f0}.m{color:#94a3b8;font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.tag{background:#26334d;border-radius:99px;padding:2px 9px;font-size:12px}</style></head><body>
+<header><h1>👑 ADMIN</h1><span id="st" class="m"></span><button class="g" id="out" hidden>Logout</button></header><main id="m"></main>
+<script>
+const SU=["♠","♥","♣","♦"],RL={11:"J",12:"Q",13:"K",14:"A"},$=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let key=sessionStorage.getItem("ak")||"",room=null,ctl=null;
+const card=k=>{const s=Math.floor(k/15),r=k%15;return `<span class="${s%2?"r":"b"}">${SU[s]}${RL[r]||r}</span>`};
+async function api(p,o){const r=await fetch(p,Object.assign({headers:{"x-admin-key":key},cache:"no-store"},o));if(r.status===401||r.status===429){logout(r.status===429?"অনেকবার ভুল, ১ মিনিট পরে চেষ্টা করুন":"ভুল পাসওয়ার্ড");throw 0}if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json()}
+function login(msg){if(ctl)ctl.abort();ctl=null;$("#out").hidden=true;$("#st").textContent="";$("#m").innerHTML=`<div class="card"><p>${esc(msg||"অ্যাডমিন পাসওয়ার্ড দিন")}</p><div class="row"><input id="k" type="password" placeholder="Password" style="flex:1"><button id="go">Login</button></div></div>`;
+ $("#go").onclick=()=>{key=$("#k").value;sessionStorage.setItem("ak",key);start()};$("#k").onkeydown=e=>{if(e.key==="Enter")$("#go").click()}}
+function logout(m){sessionStorage.removeItem("ak");key="";login(m)}$("#out").onclick=()=>logout();
+function start(){$("#out").hidden=false;room=null;live()}
+async function live(){if(ctl)ctl.abort();const my=ctl=new AbortController();
+ try{const r=await fetch("/admin/api/live?name="+encodeURIComponent(room||""),{headers:{"x-admin-key":key},signal:my.signal});
+  if(r.status===401||r.status===429){logout(r.status===429?"অনেকবার ভুল, ১ মিনিট পরে চেষ্টা করুন":"ভুল পাসওয়ার্ড");return}
+  $("#st").textContent="🟢 লাইভ";const rd=r.body.getReader(),dc=new TextDecoder();let buf="";
+  for(;;){const {done,value}=await rd.read();if(done)break;buf+=dc.decode(value,{stream:true});let i;
+   while((i=buf.indexOf("\n\n"))>=0){const ln=buf.slice(0,i);buf=buf.slice(i+2);const m=ln.match(/^data: (.*)$/m);if(m){try{onData(JSON.parse(m[1]))}catch(e){}}}}
+ }catch(e){}
+ if(ctl===my){$("#st").textContent="🔴 আবার সংযোগ হচ্ছে…";setTimeout(()=>{if(ctl===my&&key)live()},1500)}}
+function onData(d){if(d.rooms&&!room)renderList(d.rooms);else if(d.room&&d.room.name===room)renderRoom(d.room)}
+function renderList(L){$("#m").innerHTML=L.length?L.map(r=>`<div class="card row"><div><b>${esc(r.name.toUpperCase())}</b> <span class="tag">${r.go==1?"খেলছে":"লবি"}</span><div class="m">${r.online} অনলাইন · ${esc((r.names||[]).join(", "))}</div></div><button data-r="${esc(r.name)}">দেখুন</button></div>`).join(""):'<div class="card m">কোনো টেবিল চলছে না</div>';
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{room=b.dataset.r;live()})}
+function renderRoom(d){const S=d.snap;let h=`<div class="row" style="margin-bottom:10px"><button class="g" id="back">⬅ সব টেবিল</button><b>${esc(room.toUpperCase())}</b></div>`;
+ const back=()=>{$("#back").onclick=()=>{room=null;live()}};
+ if(d.gone||!S){$("#m").innerHTML=h+`<div class="card m">${d.gone?"টেবিলটি আর নেই":"এখনও খেলার তথ্য আসেনি"}</div>`;back();return}
+ const nm=S.nm||[],pl=S.pl||[];h+=`<div class="card"><div class="row"><span>স্কোর: <b>${(S.sc||[]).join(" - ")}</b></span><span>ডাক: <b>${S.bv||"-"}</b>${S.bv?" · "+esc(nm[S.bd]):""}</span><span>ট্রাম্প: <b>${S.tr==null?"-":SU[S.tr]}</b> <span class="tag">${S.tr==null?"":(S.trev?"খোলা":"গোপন")}${S.tr!=null&&S.thld>=0?" · "+esc(nm[S.thld]):""}</span></span></div><div class="m" style="margin-top:6px">${esc(String(S.inf||"").replace(/<[^>]*>/g,""))}</div></div><div class="grid">`;
+ for(let i=0;i<4;i++){const hand=((S.h||[])[i]||[]).slice().sort((a,b)=>b-a),pid=pl[i];
+  h+=`<div class="card seat"><h3>${esc(nm[i]||"-")} ${i%2?"· Team B":"· Team A"} ${i===S.dl?'<span class="tag">Dealer</span>':""}</h3><div class="hand">${hand.length?hand.map(card).join(" "):'<span class="m">কার্ড নেই</span>'}</div><div class="m">${esc((S.st||[])[i]||"")} · ট্রিক ${(S.tp||[])[i]||0}</div>${pid&&i>0&&pid!=="offline-host"?`<button class="g" data-kick="${esc(pid)}" style="margin-top:6px">সরান</button>`:""}</div>`}
+ $("#m").innerHTML=h+"</div>";back();
+ document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=async()=>{if(confirm("এই প্লেয়ারকে সরাবেন?")){await api("/admin/api/kick?name="+encodeURIComponent(room)+"&id="+encodeURIComponent(b.dataset.kick),{method:"POST"})}})}
+key?start():login();
+</script></body></html>
