@@ -2348,6 +2348,24 @@ body.ingame .app{display:block!important;overflow:visible!important;max-width:76
 .adm-hz.p1.turn{border-left-color:#f5b942}.adm-hz.p3.turn{border-right-color:#f5b942}
 .adm-hh{justify-content:flex-start;margin-bottom:6px}.adm-side{font:800 9px 'Plus Jakarta Sans',system-ui;letter-spacing:.12em;color:#f5b942;font-style:normal;border:1px solid rgba(245,185,66,.4);border-radius:6px;padding:0 5px}
 .adm-hz .adm-kick{margin-left:auto}
+
+.adm-board{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:". top ." "left tbl right" ". bot .";gap:6px;align-items:center}
+.ab-top{grid-area:top}.ab-left{grid-area:left}.ab-tbl{grid-area:tbl;min-width:0}.ab-right{grid-area:right}.ab-bot{grid-area:bot}
+.adm-board .arenawrap{height:min(56dvh,500px)}
+.adm-board .adm-hz{margin:0}
+.adm-board .adm-hz.p1,.adm-board .adm-hz.p3{container-type:normal;padding:5px 4px;width:max-content}
+.adm-hz.p1 .adm-hh,.adm-hz.p3 .adm-hh{flex-direction:column;align-items:center;gap:2px;margin-bottom:5px}
+.adm-hz.p1 .adm-hh b,.adm-hz.p3 .adm-hh b{max-width:calc(var(--hw,34px)*1.44);font-size:10px}
+.adm-hz.p1 .adm-kick,.adm-hz.p3 .adm-kick{margin:0;padding:1px 6px;font-size:9px;min-height:0}
+.adm-hz.p1 .adm-hh span,.adm-hz.p3 .adm-hh span{font-size:9px}
+.adm-hz.p1 .adm-side,.adm-hz.p3 .adm-side{font-size:8px;padding:0 3px}
+.adm-cards.v{display:flex;flex-direction:column;align-items:center;--hw:clamp(28px,7.4vw,40px)}
+.adm-cards.v .rc{position:relative;width:calc(var(--hw)*1.44);height:calc(var(--hw)*.55);flex:none}
+.adm-cards.v .rc:last-child{height:var(--hw)}
+.adm-cards.v .rc .card{--cw:var(--hw);width:var(--hw);height:calc(var(--hw)*1.44);font-size:calc(var(--hw)*.34);position:absolute;left:50%;top:calc(var(--hw)*.5);margin:0}
+.adm-cards.v.w .rc .card{transform:translate(-50%,-50%) rotate(-90deg)}
+.adm-cards.v.e .rc .card{transform:translate(-50%,-50%) rotate(90deg)}
+.adm-hz.p1{border-left:4px solid #60a5fa}.adm-hz.p3{border-right:4px solid #f472b6}
 </style></head>
 <body class="ingame big-table" data-theme="royal-emerald"><div class="app">
 <div class="adm-top"><div class="adm-logo">👑</div><h1>ADMIN PANEL</h1><span id="st" class="adm-pill"></span><button class="ghost" id="out" hidden style="min-height:0;padding:5px 11px;font-size:12px">Logout</button></div>
@@ -2377,14 +2395,15 @@ function tableHTML(d){const S=d.snap;if(d.gone||!S)return `<div class="adm-card 
  let h=`<div class="adm-stats"><div class="adm-stat"><small>Score (A – B)</small><b>${sc[0]} – ${sc[1]}</b></div><div class="adm-stat"><small>Target</small><b>${S.tg||"—"}</b></div><div class="adm-stat"><small>Bid</small><b>${S.bv||"—"}</b>${S.bv?`<span class="s">${esc(nm[S.bd]||"")}</span>`:""}</div><div class="adm-stat"><small>Trump</small><b>${trV}</b><span class="s">${trS}</span>${stash}</div><div class="adm-stat"><small>Tricks this hand (A – B)</small><b>${tw[0]} – ${tw[1]}</b></div></div>`;
  const slot=i=>c[i]>=0?cardHTML(c[i]):"";
  const SIDE=["BOTTOM","LEFT","TOP","RIGHT"];
- const hnd=p=>{const hand=sortH((S.h||[])[p]||[]),on=S.tn===p||(S.pr&&S.pr.s===p&&S.pr.t!=="new"),pid=pl[p],act=S.pr&&S.pr.s===p?PR[S.pr.t]||"":"";
-  return `<div class="adm-hz p${p} ${on?"turn":""}" data-p="${p}"><div class="adm-hh"><b>${esc(nm[p]||"-")}</b><em class="adm-side">${SIDE[p]}</em><span>${(S.tp||[])[p]||0} tricks${on&&act?" · "+act:""}</span>${S.ts===p&&S.tl>0?`<span class="adm-turn ${S.tl<=5?"low":""}">${S.tl}</span>`:""}${pid&&p>0&&pid!=="offline-host"?`<button class="ghost adm-kick" data-kick="${esc(pid)}">Remove</button>`:""}</div><div class="adm-cards h">${hand.length?hand.map(cardHTML).join(""):'<span class="adm-sub">No cards</span>'}</div></div>`};
- h+=`<div class="adm-game">${TBAR}${hnd(2)}${hnd(1)}<div class="arenawrap"><div class="arena"><div class="seat s-t">${seatInner(S,2,2)}</div><div class="seat s-l">${seatInner(S,1,1)}</div><div class="seat s-r">${seatInner(S,3,3)}</div><div class="frame"><i class="cn tl">♥</i><i class="cn tr">♥</i><i class="cn bl">♣</i><i class="cn br">♣</i><i class="cn bc">♠</i><div class="board2"><div class="trick"><div class="s2">${slot(2)}</div><div class="s1">${slot(1)}</div><div class="s3">${slot(3)}</div><div class="s0">${slot(0)}</div></div></div></div></div></div>${hnd(3)}<div class="dock"><div class="mine"><div class="av us${S.tn===0?" on":""}">${AV}${S.dl===0?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[0]||"-")}</div></div></div>${hnd(0)}<div class="adm-note">${esc(String(S.inf||"").replace(/<[^>]*>/g,"")).slice(0,160)}</div></div>`;
+ const hnd=p=>{const hand=sortH((S.h||[])[p]||[]),on=S.tn===p||(S.pr&&S.pr.s===p&&S.pr.t!=="new"),pid=pl[p],side=p===1||p===3,act=S.pr&&S.pr.s===p?PR[S.pr.t]||"":"";
+  const cards=hand.length?(side?hand.map((k,n)=>`<div class="rc"${p===1?` style="z-index:${hand.length-n}"`:""}>${cardHTML(k)}</div>`).join(""):hand.map(cardHTML).join("")):'<span class="adm-sub">No cards</span>';
+  return `<div class="adm-hz p${p} ${on?"turn":""}" data-p="${p}"><div class="adm-hh"><b>${esc(nm[p]||"-")}</b><em class="adm-side">${SIDE[p]}</em><span>${(S.tp||[])[p]||0} tricks${!side&&on&&act?" · "+act:""}</span>${S.ts===p&&S.tl>0?`<span class="adm-turn ${S.tl<=5?"low":""}">${S.tl}</span>`:""}${pid&&p>0&&pid!=="offline-host"?`<button class="ghost adm-kick" data-kick="${esc(pid)}">Remove</button>`:""}</div><div class="adm-cards ${side?"v "+(p===1?"w":"e"):"h"}">${cards}</div></div>`};
+ h+=`<div class="adm-game">${TBAR}<div class="adm-board"><div class="ab-top">${hnd(2)}</div><div class="ab-left">${hnd(1)}</div><div class="ab-tbl"><div class="arenawrap"><div class="arena"><div class="seat s-t">${seatInner(S,2,2)}</div><div class="seat s-l">${seatInner(S,1,1)}</div><div class="seat s-r">${seatInner(S,3,3)}</div><div class="frame"><i class="cn tl">♥</i><i class="cn tr">♥</i><i class="cn bl">♣</i><i class="cn br">♣</i><i class="cn bc">♠</i><div class="board2"><div class="trick"><div class="s2">${slot(2)}</div><div class="s1">${slot(1)}</div><div class="s3">${slot(3)}</div><div class="s0">${slot(0)}</div></div></div></div></div></div></div><div class="ab-right">${hnd(3)}</div><div class="ab-bot"><div class="dock"><div class="mine"><div class="av us${S.tn===0?" on":""}">${AV}${S.dl===0?'<b class="dd">D</b>':""}</div><div class="pill">${esc(nm[0]||"-")}</div></div></div>${hnd(0)}</div></div><div class="adm-note">${esc(String(S.inf||"").replace(/<[^>]*>/g,"")).slice(0,160)}</div></div>`;
  return h}
 let prevH=null,prevTp=[0,0,0,0],prevSlots=[null,null,null,null],busyUntil=0,pendD=null,pendT=null,lastSig="";
 const R=el=>el.getBoundingClientRect();
 function fly(el,src,dur,delay,fade){const dst=R(el);if(!dst.width||!src)return;const dx=src.left+src.width/2-(dst.left+dst.width/2),dy=src.top+src.height/2-(dst.top+dst.height/2),sc=Math.max(.3,src.width/dst.width);
- el.style.position=el.style.position||"relative";el.style.zIndex="40";const an=el.animate([{transform:`translate(${dx}px,${dy}px) scale(${sc})`,opacity:fade?.2:1},{transform:"none",opacity:1}],{duration:dur,delay:delay||0,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"});an.onfinish=()=>{el.style.zIndex=""};return an}
+ if(!el.closest(".rc"))el.style.position=el.style.position||"relative";el.style.zIndex="40";const bt=getComputedStyle(el).transform,b0=bt&&bt!=="none"?bt:"";const an=el.animate([{transform:`translate(${dx}px,${dy}px) scale(${sc}) ${b0}`,opacity:fade?.2:1},{transform:b0||"none",opacity:1}],{duration:dur,delay:delay||0,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"});an.onfinish=()=>{el.style.zIndex=""};return an}
 function renderRoom(d){
  const now=Date.now();if(now<busyUntil){pendD=d;clearTimeout(pendT);pendT=setTimeout(()=>{if(pendD){const x=pendD;pendD=null;renderRoom(x)}},busyUntil-now+20);return}
  const S=d.snap,sig=S?JSON.stringify(Object.assign({},S,{tl:0,hm:0,hi:0})):"";
